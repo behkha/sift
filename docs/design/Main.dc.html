@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sift window, option A: Sorted</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#0066cc}a:hover{color:#004c99}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.glass{background:rgba(250,250,252,.62);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:.5px solid rgba(255,255,255,.7);box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 8px 28px rgba(0,0,0,.10)}
+.side{display:flex;align-items:center;gap:9px;height:30px;padding:0 10px;border-radius:9px;font-size:13px;color:#1d1d1f;border:0;background:none;width:100%;text-align:left;font-family:inherit}
+.cnt{margin-left:auto;font-size:12px;color:#6e6e73}
+.tb{width:34px;height:30px;border:0;background:none;border-radius:15px;color:#3a3a3c;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;position:relative;overflow:hidden;background:#eff0f4">
+
+<nav class="glass" aria-label="Library" style="position:absolute;left:8px;top:8px;bottom:8px;width:232px;border-radius:18px;padding:14px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;gap:8px;padding:2px 6px 16px"><span style="width:12px;height:12px;border-radius:6px;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:6px;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:6px;background:#28c840"></span></div>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#0a84ff"><path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/></svg>Triage<span class="cnt" style="color:#0a64d6;font-weight:600">4</span></button>
+<div style="font-size:11px;font-weight:600;color:#6e6e73;padding:14px 10px 4px">Intents</div>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#0a84ff"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Read<span class="cnt">12</span></button>
+<button class="side" style="background:rgba(0,0,0,.07);font-weight:600"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#ff9500"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg>Try<span class="cnt">7</span></button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#af52de"><path d="M3 21l9-9"/><path d="M14 4l6 6-3 3-6-6z"/></svg>Build<span class="cnt">3</span></button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#8e8e93"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Know<span class="cnt">18</span></button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#30b0c7"><path d="M7 4h10v16l-5-4-5 4z"/></svg>Reference<span class="cnt">40</span></button>
+<div style="font-size:11px;font-weight:600;color:#6e6e73;padding:14px 10px 4px">Yours</div>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#ff3b30"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg>Problems<span class="cnt">5</span></button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#ffcc00"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/></svg>Ideas<span class="cnt">9</span></button>
+<div style="font-size:11px;font-weight:600;color:#6e6e73;padding:14px 10px 4px">Briefs</div>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#5e5ce6"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>This week in AI</button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#5e5ce6"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Small bets</button>
+<button class="side"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color:#5e5ce6"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Try queue</button>
+</nav>
+
+<section aria-label="Try" style="position:absolute;left:248px;top:0;bottom:0;width:356px;background:#fbfbfd;border-right:.5px solid rgba(0,0,0,.08);display:flex;flex-direction:column">
+<div style="padding:14px 16px 10px;display:flex;align-items:center;gap:10px">
+<h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-.2px;color:#1d1d1f">Try</h1>
+<span style="font-size:12px;color:#6e6e73;margin-top:3px">7 waiting</span>
+<label class="glass" style="margin-left:auto;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;font-size:12px;color:#6e6e73"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input aria-label="Search" placeholder="Search" style="border:0;background:none;outline:none;width:70px;font:inherit;color:#1d1d1f"></label>
+</div>
+<div style="padding:0 8px;display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{items}}" as="it" hint-placeholder-count="6">
+<div style="padding:10px 12px;border-radius:12px;background:{{it.bg}};display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:{{it.meta}}"><span style="font-weight:600">{{it.kind}}</span><span>·</span><span>{{it.source}}</span><span style="margin-left:auto">{{it.when}}</span></div>
+<div style="font-size:13px;font-weight:600;color:{{it.fg}};line-height:1.3">{{it.title}}</div>
+<div style="font-size:12px;color:{{it.sub}};line-height:1.35">{{it.why}}</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<main style="position:absolute;left:604px;top:0;right:0;bottom:0;background:#ffffff">
+<div class="glass" role="toolbar" aria-label="Item actions" style="position:absolute;right:16px;top:12px;display:flex;gap:2px;padding:2px;border-radius:18px">
+<button class="tb" aria-label="Mark done"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+<button class="tb" aria-label="Change intent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12l-3-3M20 17H8l3 3"/></svg></button>
+<button class="tb" aria-label="Open source"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+</div>
+<article style="padding:64px 56px 0;max-width:560px;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font-size:12px;font-weight:600;color:#c46a00">Skill · Try</div>
+<h2 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-.5px;color:#1d1d1f">grill-with-docs</h2>
+<div style="font-size:13px;color:#6e6e73">github.com/mattpocock/skills · shared 2 hours ago from X</div>
+</div>
+<p style="margin:0;font-family:'New York',ui-serif,Georgia,serif;font-size:17px;line-height:1.55;color:#1d1d1f">Interviews you about a plan one round at a time, gives a recommended answer for every question, and writes the glossary and decision records as answers settle.</p>
+<div style="border-radius:16px;background:#f5f5f7;padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:12px;font-weight:600;color:#6e6e73">Next step</div>
+<div style="font-size:14px;color:#1d1d1f;line-height:1.4">Install it for all projects. You used it once today, only in this project's folder.</div>
+<code style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;color:#3a3a3c;background:#fff;border-radius:8px;padding:9px 11px;border:.5px solid rgba(0,0,0,.08)">npx skills@latest add mattpocock/skills -g --skill=grill-with-docs</code>
+<div style="display:flex;gap:8px">
+<button style="height:32px;padding:0 16px;border-radius:16px;border:0;background:#0a84ff;color:#fff;font:600 13px -apple-system,system-ui,sans-serif;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 8px rgba(10,132,255,.35)">Install…</button>
+<button style="height:32px;padding:0 16px;border-radius:16px;border:.5px solid rgba(0,0,0,.12);background:rgba(255,255,255,.8);color:#1d1d1f;font:500 13px -apple-system,system-ui,sans-serif">Mark tried</button>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font-size:12px;font-weight:600;color:#6e6e73">Goes with</div>
+<div style="font-size:13px;color:#1d1d1f">Problem · “I lose track of everything I save from X”</div>
+<div style="font-size:13px;color:#1d1d1f">Idea · Sift</div>
+</div>
+</article>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const raw = [
+      { kind: 'Skill', source: 'GitHub', when: '2h', title: 'grill-with-docs', why: 'Interview skill that writes ADRs and a glossary as it goes.' },
+      { kind: 'Repo', source: 'GitHub', when: 'Yesterday', title: 'KeyboardShortcuts', why: 'User-rebindable global hotkeys for Mac apps. Needed for the capture panel.' },
+      { kind: 'Prompt', source: 'X', when: 'Yesterday', title: 'Review a diff as a staff engineer', why: 'Findings ranked by severity, each confirmed in the code.' },
+      { kind: 'Docs', source: 'code.claude.com', when: '2d', title: 'Run Claude Code headless', why: 'claude -p on your own subscription. How Sift sorts.' },
+      { kind: 'Repo', source: 'GitHub', when: '3d', title: 'LiquidGlassReference', why: 'Every SwiftUI glass API with a short example.' },
+      { kind: 'Skill', source: 'GitHub', when: '4d', title: 'macOS SwiftPM app packaging', why: 'Builds a .app without Xcode. Try before Sift stage 1.' }
+    ];
+    const items = raw.map((r, i) => i === 0
+      ? { ...r, bg: '#0a84ff', fg: '#ffffff', sub: 'rgba(255,255,255,.88)', meta: 'rgba(255,255,255,.8)' }
+      : { ...r, bg: 'transparent', fg: '#1d1d1f', sub: '#6e6e73', meta: '#6e6e73' });
+    return { items };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts Sift's MCP server, which ships inside Sift.app (ADR 0004). $SIFT_APP overrides where the app is.
+for app in "$SIFT_APP" /Applications/Sift.app "$HOME/Applications/Sift.app"; do
+  if [ -n "$app" ] && [ -x "$app/Contents/MacOS/sift-mcp" ]; then exec "$app/Contents/MacOS/sift-mcp" "$@"; fi
+done
+# Spotlight only when the usual places miss.
+app=$(mdfind "kMDItemCFBundleIdentifier == 'com.behkha.sift'" 2>/dev/null | grep -v '/dist/' | head -n 1)
+if [ -n "$app" ] && [ -x "$app/Contents/MacOS/sift-mcp" ]; then exec "$app/Contents/MacOS/sift-mcp" "$@"; fi
+echo "sift-mcp: no Sift.app with sift-mcp found. Build and install it: scripts/package.sh release --install" >&2
+exit 1

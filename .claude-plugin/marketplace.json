@@ -1,0 +1,14 @@
+{
+  "name": "sift",
+  "owner": {
+    "name": "Behzad"
+  },
+  "plugins": [
+    {
+      "name": "sift",
+      "source": "./plugin",
+      "description": "Sift library skills and repo matching for Claude Code"
+    }
+  ],
+  "description": "Sift: your personal AI inbox inside Claude Code"
+}

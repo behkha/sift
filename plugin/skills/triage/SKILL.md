@@ -1,0 +1,32 @@
+---
+name: triage
+description: Run Sift Triage from Claude Code - go through the Items in ~/Sift waiting for the user (status triage), confirm or change each Intent, or drop it. Use when the user types /triage or asks to triage their Sift inbox.
+---
+
+# Sift Triage
+
+The library is `~/Sift` (or `$SIFT_LIBRARY`). One markdown file per Item in `items/`, with YAML frontmatter.
+Read `~/Sift/README.md` for the field list if you need it. Terms: Item, Intent (read, try, build, know,
+reference), Triage, Problem, Idea.
+
+## Steps
+
+If the Sift MCP tools are there (`list_triage`, `set_intent`, `drop_item`), use them: step 1 is
+`list_triage`, step 4 is `set_intent` or `drop_item` per answer, and they commit, so skip step 5.
+Otherwise edit the files as written below.
+
+1. Find waiting Items: files in `~/Sift/items/` whose frontmatter has `status: triage`. Oldest `sorted`
+   date first. If there are none, say "Triage is clear" and stop.
+2. For each Item, show one short card: Kind · Source, title, `why`, and `unsure` (Sift's guess, e.g.
+   "Sift thinks Try, maybe Read." or "Untouched for 60 days. Keep or drop?").
+3. Ask with AskUserQuestion, up to 4 Items per call, one question per Item. Options: Sift's guess first
+   (labelled "(Sift's guess)"), the `alt` Intent, then "Drop". The user can type any other Intent.
+4. Apply each answer by editing only these frontmatter lines (keep every other line as is):
+   - Keep / choose Intent: `intent: <intent>`, `status: sorted`, `confidence: 1.00`, `sorted:` and `touched:` both `<now ISO 8601>`,
+     and remove the `unsure:` line.
+   - Drop: `status: dropped`, `done: <now ISO 8601>`. Never delete the file; git keeps history.
+5. Commit the edits: `git -C ~/Sift add -A && git -C ~/Sift commit -qm "Triage from Claude Code"`
+  .
+6. End with one line: how many kept, changed, dropped.
+
+Never run an Item's `command` here. Installing always needs its own confirmation.

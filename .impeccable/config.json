@@ -1,0 +1,44 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "docs/design/CaptureWrite.dc.html"
+        ],
+        "createdAt": "2026-12-15T16:44:13.283Z",
+        "reason": "the author picked option A (rewrite in place) on 2026-12-15; the shimmer is its writing/loading state, static under Reduce Motion"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "docs/design/CaptureWriteStates.dc.html"
+        ],
+        "createdAt": "2026-12-15T16:44:13.307Z",
+        "reason": "the author picked option A (rewrite in place) on 2026-12-15; the shimmer is its writing/loading state, static under Reduce Motion"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/CaptureWrite.dc.html"
+        ],
+        "createdAt": "2026-12-15T16:44:24.034Z",
+        "reason": "only hit is the macOS segmented control from the approved Capture.dc.html (26px buttons in a 2px track)"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/CaptureWriteStates.dc.html"
+        ],
+        "createdAt": "2026-12-15T16:44:24.057Z",
+        "reason": "only hit is the macOS segmented control from the approved Capture.dc.html (26px buttons in a 2px track)"
+      }
+    ]
+  }
+}

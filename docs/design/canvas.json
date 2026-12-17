@@ -1,0 +1,17 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T09:11:06Z"},"title":"Sift design options","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1280,"h":800,"title":"Window A · Sorted (recommended)"},
+"Today.dc.html":{"x":1360,"y":0,"w":1280,"h":800,"title":"Window B · Today"},
+"PanelCard.dc.html":{"x":0,"y":1240,"w":420,"h":600,"title":"Triage A · One card (recommended)","is_interactive":true},
+"PanelList.dc.html":{"x":500,"y":1240,"w":420,"h":600,"title":"Triage B · Quick list"},
+"Capture.dc.html":{"x":1000,"y":1240,"w":900,"h":600,"title":"Capture panel + Share"},
+"CaptureWrite.dc.html":{"x":0,"y":2100,"w":1480,"h":700,"title":"Capture · Claude helps write it (approved: rewrite in place)"},
+"CaptureWriteStates.dc.html":{"x":1560,"y":2100,"w":1480,"h":1000,"title":"Capture · dark, Reduce Transparency, Reduce Motion"}
+},
+"order":["Main.dc.html","Today.dc.html","PanelCard.dc.html","PanelList.dc.html","Capture.dc.html","CaptureWrite.dc.html","CaptureWriteStates.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"Main window — pick one","kind":"title1","maxW":2640},
+"t2":{"x":0,"y":940,"text":"Menu bar Triage panel — pick one · Capture","kind":"title1","maxW":1900},
+"refs":{"x":1980,"y":1240,"w":420,"size":"s","fill":"gray","text":"Inspiration (Pinterest, grids only)\n• Now Playing glass widget (pin 497507090112613411): glass card scale for the panel\n• Monochrome time tracker (628252216822227773): hierarchy by weight, one accent\n• Quark minimal sidebar (825988387960028661): text sidebar, one selected state\n• Light 3-pane Mac mail (277956608248751777): window baseline\n• Matter read-later (1055179387690968714): serif reading, little chrome\n\nRules applied (Apple Liquid Glass): glass only on sidebar, toolbar and floating panels; content stays solid; no glass on glass; one tinted primary action; SF Pro + New York; springs: .smooth default, .snappy for triage."}
+},
+"designSystems":[]}

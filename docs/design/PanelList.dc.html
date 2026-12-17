@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sift Triage panel, option B: Quick list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#0066cc}a:hover{color:#004c99}
+.ico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+</style>
+</helmet>
+<div style="width:420px;height:600px;position:relative;overflow:hidden;background:#20314f">
+<div aria-hidden="true" style="position:absolute;width:340px;height:340px;border-radius:50%;background:#3f6fb5;filter:blur(60px);left:-80px;top:220px;opacity:.8"></div>
+<div aria-hidden="true" style="position:absolute;width:260px;height:260px;border-radius:50%;background:#c77a4a;filter:blur(70px);right:-60px;top:40px;opacity:.6"></div>
+<div style="position:absolute;left:0;right:0;top:0;height:26px;background:rgba(255,255,255,.18);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:0 14px;font-size:12px;font-weight:500;color:#fff">
+<span style="display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.28);border-radius:6px;padding:2px 7px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>4</span>
+<span>Tue 15 Dec 11:42</span>
+</div>
+
+<section aria-label="Triage" style="position:absolute;left:30px;top:38px;width:360px;border-radius:24px;padding:16px 8px 12px;box-sizing:border-box;background:rgba(246,246,250,.74);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:.5px solid rgba(255,255,255,.7);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:8px;padding:0 8px 6px">
+<h1 style="margin:0;font-size:15px;font-weight:700;color:#1d1d1f">Triage</h1>
+<span style="font-size:12px;color:#6e6e73">4 unsure</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:{{r.bg}}">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+<div style="font-size:13px;font-weight:600;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.title}}</div>
+<div style="font-size:11px;color:#6e6e73">{{r.kind}} · {{r.source}}</div>
+</div>
+<button aria-label="Change intent" style="display:flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:13px;border:0;background:{{r.tint}};color:#fff;font:600 12px -apple-system,system-ui,sans-serif">{{r.intent}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:10px;height:10px"><path d="M6 9l6 6 6-6"/></svg></button>
+</div>
+</sc-for>
+<div style="display:flex;gap:8px;padding:10px 8px 0">
+<button style="flex:1;height:34px;border-radius:17px;border:0;background:#0a84ff;color:#fff;font:600 13px -apple-system,system-ui,sans-serif;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)">Accept all</button>
+<button style="height:34px;padding:0 14px;border-radius:17px;border:.5px solid rgba(0,0,0,.12);background:rgba(255,255,255,.8);color:#1d1d1f;font:500 13px -apple-system,system-ui,sans-serif">Open Sift</button>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":420,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      { title: 'Thread: eval suites on every prompt change', kind: 'Post', source: 'X', intent: 'Try', tint: '#d97a00' },
+      { title: 'twitter-web-exporter', kind: 'Repo', source: 'GitHub', intent: 'Ref', tint: '#1f8a9c' },
+      { title: 'Every new repo starts with 20 minutes of setup', kind: 'Problem', source: 'You', intent: 'Build', tint: '#a145d1' },
+      { title: 'Adopting Liquid Glass', kind: 'Article', source: 'developer.apple.com', intent: 'Read', tint: '#0a6fd6' }
+    ].map((r, i) => ({ ...r, bg: i === 0 ? 'rgba(255,255,255,.85)' : 'transparent' }));
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>

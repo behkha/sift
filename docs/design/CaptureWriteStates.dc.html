@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewrite in place: dark and accessibility</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#0066cc}a:hover{color:#004c99}
+.wp{position:relative;width:680px;height:250px;overflow:hidden;border-radius:12px;background:#20314f}
+.p{position:absolute;left:40px;top:34px;width:600px;border-radius:26px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:rgba(255,255,255,.86);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:.5px solid rgba(0,0,0,.14);box-shadow:0 14px 44px rgba(0,0,0,.28)}
+.seg{display:flex;gap:2px;background:rgba(0,0,0,.06);border-radius:14px;padding:2px;width:fit-content}
+.seg button{height:26px;padding:0 14px;border-radius:12px;border:0;background:none;font:500 12px -apple-system,system-ui,sans-serif;color:#3a3a3c}
+.seg .on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600;color:#1d1d1f}
+.row{display:flex;align-items:center;gap:12px;padding:4px 6px}
+.in{flex:1;border:0;background:none;outline:none;font:400 18px -apple-system,system-ui,sans-serif;color:#1d1d1f;letter-spacing:-.2px;padding:0}
+.why{flex:1;border:0;background:none;outline:none;font:400 14px -apple-system,system-ui,sans-serif;color:#3a3a3c;padding:0 0 0 34px;margin-top:-10px}
+.ft{display:flex;gap:16px;font-size:11px;color:#6e6e73;padding:0 6px}
+.cap{font-size:13px;font-weight:600;color:#1d1d1f}
+.shim{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(90deg,#8e8e93 0%,#8e8e93 35%,#5e5ce6 50%,#8e8e93 65%,#8e8e93 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 1.6s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.shim{animation:none}}
+.ico{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.d .p{background:rgba(30,30,30,.86);border-color:rgba(0,0,0,.4)}
+.d .seg{background:rgba(255,255,255,.08)}.d .seg button{color:#d1d1d6}.d .seg .on{background:#3a3a3c;color:#f5f5f7}
+.d .in{color:#f5f5f7}.d .why{color:#d1d1d6}.d .ft{color:#98989d}
+.r .p{background:#ececec;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:rgba(0,0,0,.1);box-shadow:none}
+.r.d .p{background:#2d2d2f;border-color:rgba(255,255,255,.1)}
+</style>
+</helmet>
+<div style="width:1480px;height:1000px;box-sizing:border-box;padding:40px;background:#f5f5f7;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px">
+<div class="d" style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Dark · writing</span>
+<div class="wp" style="background:#0d1626"><div aria-hidden="true" style="position:absolute;width:380px;height:380px;border-radius:50%;background:#3f6fb5;filter:blur(70px);left:-60px;top:80px;opacity:.8"></div><div aria-hidden="true" style="position:absolute;width:320px;height:320px;border-radius:50%;background:#c77a4a;filter:blur(80px);right:-40px;top:-90px;opacity:.6"></div>
+<section class="p" aria-label="Capture" aria-busy="true">
+<div class="seg"><button class="on">Problem</button><button>Idea</button><button>Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#7d7aff"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg><span class="in shim">every new repo i do the same 20 min setup thing, eslint, ci, claude md, annoying</span></label>
+<div class="ft"><span>↩ Save as typed</span><span>esc Stop</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+<div class="d" style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Dark · Claude's version</span>
+<div class="wp" style="background:#0d1626"><div aria-hidden="true" style="position:absolute;width:380px;height:380px;border-radius:50%;background:#3f6fb5;filter:blur(70px);left:-60px;top:80px;opacity:.8"></div><div aria-hidden="true" style="position:absolute;width:320px;height:320px;border-radius:50%;background:#c77a4a;filter:blur(80px);right:-40px;top:-90px;opacity:.6"></div>
+<section class="p" aria-label="Capture">
+<div class="seg"><button class="on">Problem</button><button>Idea</button><button>Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#ff453a"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><input class="in" aria-label="Title" value="Every new repo starts with the same 20 minutes of setup"></label>
+<input class="why" aria-label="Why" value="ESLint, CI and CLAUDE.md by hand each time, so small projects start slow.">
+<div class="ft"><span>↩ Save</span><span>⌘Z Your words</span><span>esc Close</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+<div class="r" style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Reduce Transparency · light</span>
+<div class="wp" style="background:#20314f">
+<section class="p" aria-label="Capture">
+<div class="seg"><button class="on">Problem</button><button>Idea</button><button>Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#ff3b30"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><input class="in" aria-label="Title" value="Every new repo starts with the same 20 minutes of setup"></label>
+<input class="why" aria-label="Why" value="ESLint, CI and CLAUDE.md by hand each time, so small projects start slow.">
+<div class="ft"><span>↩ Save</span><span>⌘Z Your words</span><span>esc Close</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+<div class="r d" style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Reduce Transparency · dark, too slow</span>
+<div class="wp" style="background:#0d1626">
+<section class="p" aria-label="Capture">
+<div class="seg"><button class="on">Problem</button><button>Idea</button><button>Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#ff453a"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.5"/></svg><input class="in" aria-label="What annoyed you?" value="every new repo i do the same 20 min setup thing, eslint, ci, claude md, annoying"></label>
+<p role="status" style="margin:-10px 0 0;padding-left:40px;font-size:13px;color:#ff9f0a">Claude took too long. Your words are still here.</p>
+<div class="ft"><span>↩ Save as typed</span><span>⌘↩ Try again</span><span>esc Close</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Reduce Motion · writing (no shimmer)</span>
+<div class="wp"><div aria-hidden="true" style="position:absolute;width:380px;height:380px;border-radius:50%;background:#3f6fb5;filter:blur(70px);left:-60px;top:80px;opacity:.8"></div><div aria-hidden="true" style="position:absolute;width:320px;height:320px;border-radius:50%;background:#c77a4a;filter:blur(80px);right:-40px;top:-90px;opacity:.6"></div>
+<section class="p" aria-label="Capture" aria-busy="true">
+<div class="seg"><button class="on">Problem</button><button>Idea</button><button>Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#5e5ce6"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg><span class="in" style="color:#6e6e73;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">every new repo i do the same 20 min setup thing, eslint, ci, claude md, annoying</span></label>
+<div class="ft"><span style="color:#1d1d1f;font-weight:600">Writing…</span><span>↩ Save as typed</span><span>esc Stop</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">Link · no ⌘↩</span>
+<div class="wp"><div aria-hidden="true" style="position:absolute;width:380px;height:380px;border-radius:50%;background:#3f6fb5;filter:blur(70px);left:-60px;top:80px;opacity:.8"></div><div aria-hidden="true" style="position:absolute;width:320px;height:320px;border-radius:50%;background:#c77a4a;filter:blur(80px);right:-40px;top:-90px;opacity:.6"></div>
+<section class="p" aria-label="Capture">
+<div class="seg"><button>Problem</button><button>Idea</button><button class="on">Link</button></div>
+<label class="row"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke:#0a84ff"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><input class="in" aria-label="Paste a link" value="https://github.com/sindresorhus/KeyboardShortcuts"></label>
+<div class="ft"><span>↩ Save</span><span>⇥ Switch kind</span><span>esc Close</span><span style="margin-left:auto">⌥Space</span></div>
+</section></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

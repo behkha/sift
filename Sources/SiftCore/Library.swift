@@ -1,0 +1,222 @@
+import Foundation
+
+/// The library on disk: `~/Sift`, one markdown file per Item in `items/`, Briefs in `briefs/`,
+/// Stories in `stories/`, `settings.json`, all git-tracked (ADR 0002).
+public final class Library: @unchecked Sendable {
+    public let root: URL
+    public var items: URL { root.appending(path: "items", directoryHint: .isDirectory) }
+    public var briefs: URL { root.appending(path: "briefs", directoryHint: .isDirectory) }
+    public var stories: URL { root.appending(path: "stories", directoryHint: .isDirectory) }
+    public var recipes: URL { root.appending(path: "recipes", directoryHint: .isDirectory) }
+    public var settingsURL: URL { root.appending(path: "settings.json") }
+    public var stateDir: URL { root.appending(path: ".sift", directoryHint: .isDirectory) }
+
+    private let queue = DispatchQueue(label: "sift.library")
+    private let gitQueue = DispatchQueue(label: "sift.git")
+    private var commitWork: DispatchWorkItem?
+    private var pendingMessages: [String] = []
+
+    /// `~/Sift`, or `$SIFT_LIBRARY` (used to check the UI against a seeded test library).
+    public static let shared = Library(root: ProcessInfo.processInfo.environment["SIFT_LIBRARY"]
+        .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Sift", directoryHint: .isDirectory))
+
+    public init(root: URL) {
+        self.root = root
+    }
+
+    /// Creates folders, settings, README and the git repo on first run.
+    public func prepare() {
+        let fm = FileManager.default
+        // Only a library that never had Recipes gets the starters: one the user deleted stays deleted.
+        let seedRecipes = !fm.fileExists(atPath: recipes.path)
+        for dir in [root, items, briefs, stories, recipes, stateDir] {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        // git drops empty folders; keep them so Claude Code always finds items/, briefs/, stories/, recipes/.
+        for dir in [items, briefs, stories, recipes] where !fm.fileExists(atPath: dir.appending(path: ".gitkeep").path) {
+            fm.createFile(atPath: dir.appending(path: ".gitkeep").path, contents: nil)
+        }
+        if seedRecipes { Recipe.starters.forEach(save) }
+        if !fm.fileExists(atPath: settingsURL.path) { saveSettings(SiftSettings()) }
+        let readme = root.appending(path: "README.md")
+        if !fm.fileExists(atPath: readme.path) {
+            try? Self.readme.write(to: readme, atomically: true, encoding: .utf8)
+        }
+        let ignore = root.appending(path: ".gitignore")
+        if !fm.fileExists(atPath: ignore.path) {
+            try? ".sift/\n.DS_Store\n".write(to: ignore, atomically: true, encoding: .utf8)
+        }
+        if !fm.fileExists(atPath: root.appending(path: ".git").path), let git = Shell.which("git") {
+            Shell.run(git, ["init", "-q"], cwd: root)
+            commit("Sift library")
+        }
+    }
+
+    // MARK: SiftSettings
+
+    public func loadSettings() -> SiftSettings {
+        guard let data = try? Data(contentsOf: settingsURL),
+              let s = try? JSONDecoder().decode(SiftSettings.self, from: data) else { return SiftSettings() }
+        return s
+    }
+
+    public func saveSettings(_ s: SiftSettings) {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        if let data = try? enc.encode(s) { try? data.write(to: settingsURL, options: .atomic) }
+    }
+
+    // MARK: Items
+
+    public func url(for id: String) -> URL { items.appending(path: "\(id).md") }
+
+    public func loadAll() -> [Item] {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: items.path) else { return [] }
+        return names.filter { $0.hasSuffix(".md") }.compactMap { name in
+            let id = String(name.dropLast(3))
+            guard let text = try? String(contentsOf: items.appending(path: name), encoding: .utf8) else { return nil }
+            return Frontmatter.decode(id: id, text: text)
+        }
+    }
+
+    /// The Item saved from this URL, if any. Reads only each file's frontmatter head.
+    public func find(url: String) -> Item? {
+        let needle = "url: \(Frontmatter.quote(url))"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: items.path)) ?? []
+        for name in names where name.hasSuffix(".md") {
+            guard let h = FileHandle(forReadingAtPath: items.appending(path: name).path) else { continue }
+            let head = String(decoding: h.readData(ofLength: 4096), as: UTF8.self)
+            try? h.close()
+            if head.contains(needle) { return load(String(name.dropLast(3))) }
+        }
+        return nil
+    }
+
+    public func load(_ id: String) -> Item? {
+        guard let text = try? String(contentsOf: url(for: id), encoding: .utf8) else { return nil }
+        return Frontmatter.decode(id: id, text: text)
+    }
+
+    /// Writes the Item file and schedules a git commit.
+    public func save(_ item: Item, message: String? = nil) {
+        let text = Frontmatter.encode(item)
+        queue.sync { try? text.write(to: url(for: item.id), atomically: true, encoding: .utf8) }
+        commit(message ?? "Update \(item.id)")
+    }
+
+    /// A file taken out of the library, kept in memory so it can be put back as it was.
+    public struct Removed: Sendable {
+        public let url: URL
+        public let text: String
+        public var id: String { url.deletingPathExtension().lastPathComponent }
+    }
+
+    /// Deletes an Item or Recipe file. Git history still has every committed version.
+    public func remove(_ url: URL) -> Removed? {
+        let removed: Removed? = queue.sync {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  (try? FileManager.default.removeItem(at: url)) != nil else { return nil }
+            return Removed(url: url, text: text)
+        }
+        if let removed { commit("Delete \(removed.id)") }
+        return removed
+    }
+
+    /// Undoes `remove`.
+    public func restore(_ r: Removed) {
+        queue.sync { try? r.text.write(to: r.url, atomically: true, encoding: .utf8) }
+        commit("Restore \(r.id)")
+    }
+
+    /// A new unique id: `2026-12-15-every-new-repo-starts`.
+    public func newID(title: String, date: Date = Date()) -> String {
+        let day = Self.dayFormatter.string(from: date)
+        let base = "\(day)-\(Self.slug(title))"
+        var id = base, n = 2
+        while FileManager.default.fileExists(atPath: url(for: id).path) { id = "\(base)-\(n)"; n += 1 }
+        return id
+    }
+
+    public static func slug(_ s: String, max: Int = 48) -> String {
+        let lowered = s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+        var out = "", dash = false
+        for ch in lowered.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(ch), ch.isASCII {
+                out.unicodeScalars.append(ch); dash = false
+            } else if !dash, !out.isEmpty {
+                out.append("-"); dash = true
+            }
+            if out.count >= max { break }
+        }
+        let trimmed = out.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return trimmed.isEmpty ? "item" : trimmed
+    }
+
+    static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    // MARK: Git
+
+    /// Batches writes into one commit a few seconds after the last change.
+    public func commit(_ message: String) {
+        gitQueue.async { [self] in
+            pendingMessages.append(message)
+            commitWork?.cancel()
+            let work = DispatchWorkItem { [self] in
+                let msgs = pendingMessages
+                pendingMessages = []
+                guard !msgs.isEmpty, let git = Shell.which("git") else { return }
+                let title = msgs.count == 1 ? msgs[0] : "\(msgs.count) changes"
+                let body = msgs.count == 1 ? [] : ["-m", msgs.prefix(30).joined(separator: "\n")]
+                // The app and sift-mcp (Claude Code) may commit at the same moment: wait out the other's index.lock.
+                for attempt in 0..<4 {
+                    let add = Shell.run(git, ["add", "-A"], cwd: root)
+                    let r = add.status == 0 ? Shell.run(git, ["-c", "user.name=Sift", "-c", "user.email=sift@localhost",
+                                                              "commit", "-q", "-m", title] + body, cwd: root) : add
+                    guard r.status != 0, (r.stderr + r.stdout).contains("index.lock"), attempt < 3 else { break }
+                    Thread.sleep(forTimeInterval: 0.5)
+                }
+            }
+            commitWork = work
+            gitQueue.asyncAfter(deadline: .now() + 3, execute: work)
+        }
+    }
+
+    /// Commits pending changes now instead of a few seconds later (sift-mcp, which may be stopped any moment).
+    public func commitNow() {
+        gitQueue.sync {
+            guard let work = commitWork, !work.isCancelled else { return }
+            // perform() first: a cancelled work item no longer runs. Cancelling then stops the delayed run.
+            work.perform()
+            work.cancel()
+            commitWork = nil
+        }
+    }
+
+    static let readme = """
+    # Sift library
+
+    One markdown file per Item in `items/`, written by the Sift app. Frontmatter fields:
+
+    - `kind`: post, article, repo, video, prompt, skill, docs, problem, idea, link
+    - `intent`: read, try, build, know, reference (empty until sorted)
+    - `status`: new (not sorted yet), sorted, triage (waiting for you), done, dropped
+    - `source`: x, web, github, you
+    - `why`, `summary`, `next`, `command` (try only; always confirm before running), `scope_guard` (build only)
+    - `confidence`, `alt`, `unsure`: the sorter's certainty and second guess
+    - `story`: the Story a know Item belongs to (`stories/<id>.md`)
+    - `project`: the folder (`~/path`) or GitHub repo (`owner/repo`) it is about
+    - `created`, `sorted`, `touched`, `done`: ISO 8601 dates
+
+    Briefs live in `briefs/`; `kind` names the Recipe each was written from. Recipes live in `recipes/<id>.md`:
+    `name`, `from` (Intents, problems, ideas), `days` (leave out for any time), `every` (sunday to saturday, day,
+    never), `order` (first one fills Today), then the instructions. Settings are in `settings.json`.
+    Deleting an Item in the app removes its file; git keeps every version.
+    """
+}
