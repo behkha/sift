@@ -38,3 +38,9 @@ Goal: build Sift, a native Mac app (ADR 0003). Interview done. Terms: GLOSSARY.m
 - AI jobs run in Claude Code's safe mode (CLAUDE_CODE_SAFE_MODE=1): no CLAUDE.md or plugins in saved fields.
 - Publishing: MIT; bundle id stays com.behkha.*; friends build from source (no Developer ID). Public repo: github.com/behkha/sift,
   branch main, starts from one commit; the older history stays local.
+
+## Edit after Triage (2026-12-17)
+- Approved (docs/design/edit-options.html): Edit mode (pencil, ⌘E; Done ⌘↩ saves only changed fields, Esc cancels);
+  your words only: title, why, next step, command, tags, own note (Problem/Idea body, shown under the summary). Not on new Items.
+- Built and verified by running (test library): Edit mode, save on leaving the Item, MCP `edit_item`; renaming a one-line
+  Problem/Idea moves its words into the note. Installed.

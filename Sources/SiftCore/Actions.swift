@@ -65,6 +65,27 @@ public extension Library {
         return it
     }
 
+    /// Applies the user's own changes to an Item's words. Only the fields set in `edit` change, so a sort, fetch
+    /// or Claude Code change to another field meanwhile is kept.
+    @discardableResult
+    func edit(_ item: Item, _ edit: ItemEdit) -> Item {
+        guard !edit.isEmpty, var it = load(item.id) else { return item }
+        if let t = edit.title.map(ItemEdit.trim), !t.isEmpty, t != it.title {
+            // A Problem or Idea saved as one line keeps its words only in the title: move them to the body first.
+            if it.kind.isOwn, it.body.isEmpty { it.body = it.title }
+            it.title = Fetcher.firstLine(t, max: 200)
+        }
+        if let w = edit.why { it.why = ItemEdit.trim(w) }
+        if let n = edit.next { it.next = ItemEdit.trim(n) }
+        if let c = edit.command { it.command = ItemEdit.trim(c).isEmpty ? nil : ItemEdit.trim(c) }
+        if let tags = edit.tags { it.tags = ItemEdit.clean(tags) }
+        // The body of a Problem or Idea is the user's own words; on a link it is fetched text, never edited here.
+        if let note = edit.note, it.kind.isOwn { it.body = ItemEdit.trim(note) }
+        it.touched = Date()
+        save(it, message: "Edit \(it.id)")
+        return it
+    }
+
     /// Deletes an Item's file. `restoreItem` puts it back.
     func delete(_ item: Item) -> Removed? { remove(url(for: item.id)) }
 
@@ -103,5 +124,39 @@ public extension Library {
             return (total, item)
         }
         return scored.sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1.created > $1.1.created }.map(\.1)
+    }
+}
+
+/// The user's own changes to an Item's words (Edit in the detail pane, `edit_item` in Claude Code).
+/// A field left nil stays as it is.
+public struct ItemEdit: Sendable, Equatable {
+    public var title: String?
+    /// Why it matters to the user.
+    public var why: String?
+    public var next: String?
+    /// Empty removes the command.
+    public var command: String?
+    public var tags: [String]?
+    /// The user's own words on a Problem or Idea (the Item's body).
+    public var note: String?
+
+    public init(title: String? = nil, why: String? = nil, next: String? = nil, command: String? = nil,
+                tags: [String]? = nil, note: String? = nil) {
+        self.title = title
+        self.why = why
+        self.next = next
+        self.command = command
+        self.tags = tags
+        self.note = note
+    }
+
+    public var isEmpty: Bool { self == ItemEdit() }
+
+    static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Trimmed, without empty ones or repeats, in the order given.
+    public static func clean(_ tags: [String]) -> [String] {
+        var seen = Set<String>()
+        return tags.map(trim).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 }

@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Sift edit options</title><meta name="claude:search" content="Design options for editing an Item in the Sift Mac app after Triage: edit in place, an Edit mode, or an edit sheet. Each option shows the same Item in a mocked Mac window with trade-offs and a recommended choice."><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{color-scheme:light dark;--ink:light-dark(#1d1d1f,#f5f5f7);--body:light-dark(#3a3a3c,#d1d1d6);--mute:light-dark(#6e6e73,#98989d);--ground:light-dark(#e9ebf0,#111113);--paper:light-dark(#fff,#1e1e1e);--well:light-dark(#f5f5f7,#2c2c2e);--side:light-dark(#f1f2f5,#232325);--line:light-dark(rgba(0,0,0,.1),rgba(255,255,255,.12));--blue:#0a84ff;--link:light-dark(#0a64d6,#4aa3ff);--try:light-dark(#c46a00,#ff9f0a);--rec:light-dark(#1f7a3d,#30d158);--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--serif:"New York",ui-serif,Georgia,serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 var(--ui);-webkit-font-smoothing:antialiased;overflow-x:clip}
+header,.dec{max-width:1160px;margin:0 auto;padding:0 max(24px,4vw)}header{padding-top:56px}h1{font:700 40px/1.1 var(--serif);margin:0 0 10px}header p{margin:0;color:var(--body);max-width:68ch}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:20px}.toc a{color:var(--link);text-decoration:none;font-weight:500}a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.dec{padding-top:64px}.dec:last-of-type{padding-bottom:90px}.dec>h2{font:700 28px/1.2 var(--serif);margin:0}.q{margin:4px 0 0;color:var(--body);font-size:17px;max-width:75ch}
+.opt{margin-top:40px}.opt>h3{font-size:20px;margin:0 0 6px}.rec{font:600 12px var(--ui);color:#fff;background:var(--rec);border-radius:6px;padding:3px 8px;vertical-align:3px;margin-left:6px}
+.note{display:grid;grid-template-columns:1.6fr 1fr;gap:28px;margin-bottom:16px;color:var(--body)}.note p{margin:0 0 6px;max-width:72ch}.con{color:light-dark(#8a4300,#ffb35c)}
+@media(max-width:760px){.note{grid-template-columns:1fr;gap:4px}h1{font-size:32px}}
+.scroll{overflow-x:auto;border-radius:16px}
+.win{width:1040px;height:600px;background:var(--paper);border-radius:16px;position:relative;overflow:hidden;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);font-size:13px;line-height:1.4}
+.nav{position:absolute;left:8px;top:8px;bottom:8px;width:210px;border-radius:14px;background:var(--side);box-shadow:inset 0 0 0 .5px var(--line);padding:12px 8px}
+.tl{display:flex;gap:8px;padding:2px 6px 14px}.tl i{width:12px;height:12px;border-radius:6px;background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.s{display:flex;align-items:center;height:27px;padding:0 10px;border-radius:8px;color:var(--body)}.s.on{background:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.1));font-weight:600;color:var(--ink)}.s b{margin-left:auto;font-weight:400;font-size:12px;color:var(--mute)}
+.list{position:absolute;left:226px;top:0;bottom:0;width:250px;border-right:.5px solid var(--line);padding:52px 12px}.row{padding:9px 10px;border-radius:10px;margin-bottom:2px}.row.on{background:light-dark(#e8f1ff,#1d3350)}.row b{display:block;font-weight:600;font-size:13px}.row span{color:var(--mute);font-size:12px}
+.pane{position:absolute;left:476px;top:0;right:0;bottom:0;padding:58px 44px 30px;overflow:hidden}
+.lab{font-size:12px;font-weight:600;color:var(--try)}.ttl{font:700 26px/1.15 var(--ui);letter-spacing:-.4px;margin:6px 0}.meta{color:var(--mute)}.sum{font:16px/1.55 var(--serif);margin:16px 0 0}
+.well{background:var(--well);border-radius:14px;padding:14px 16px;margin-top:16px}.well h6{margin:0 0 8px;font-size:12px;color:var(--mute)}.well p{margin:0}
+.btns{display:flex;gap:8px;margin-top:12px}.btn{display:inline-flex;align-items:center;height:28px;padding:0 13px;border-radius:14px;background:var(--paper);box-shadow:inset 0 0 0 .5px rgba(128,128,128,.4);font-weight:500;white-space:nowrap}.btn.pri{background:#0a6fe0;color:#fff;box-shadow:none;font-weight:600}
+.own{font:15px/1.55 var(--serif);color:var(--body);border-left:2px solid var(--line);padding-left:12px;margin-top:16px}
+.tb{position:absolute;top:12px;right:16px;display:flex;align-items:center;gap:2px;padding:2px;border-radius:18px;background:light-dark(rgba(255,255,255,.72),rgba(60,60,64,.72));backdrop-filter:blur(14px);box-shadow:0 2px 10px rgba(0,0,0,.12),inset 0 0 0 .5px rgba(128,128,128,.35)}
+.tb i{display:grid;place-items:center;width:32px;height:28px;border-radius:14px;color:var(--body)}.tb i.on{background:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.14));color:var(--ink)}.tb em{font-style:normal;font-weight:600;padding:0 12px;height:28px;display:grid;place-items:center;border-radius:14px}.tb em.pri{background:#0a6fe0;color:#fff}
+svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.f{border-radius:8px;box-shadow:inset 0 0 0 1px light-dark(rgba(0,0,0,.14),rgba(255,255,255,.16));background:var(--paper);padding:6px 9px}.f.focus{box-shadow:0 0 0 3.5px light-dark(rgba(10,132,255,.35),rgba(10,132,255,.5)),inset 0 0 0 1px var(--blue)}
+.hov{background:var(--well);border-radius:8px;margin:0 -8px;padding:0 8px}
+.fl{font-size:11.5px;color:var(--mute);font-weight:600;margin:12px 0 4px}.code{font:11.5px/1.45 ui-monospace,"SF Mono",Menlo,monospace}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--well);border-radius:6px;padding:2px 8px;margin-right:4px;font-size:12px}
+.pop{display:inline-flex;gap:6px;align-items:center;font-weight:500}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.22)}
+.sheet{position:absolute;left:50%;top:0;transform:translateX(-50%);width:520px;background:var(--paper);border-radius:0 0 14px 14px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:20px 22px}
+.sheet h4{margin:0 0 4px;font-size:15px}.grp{background:var(--well);border-radius:12px;padding:2px 12px}.r{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:start;padding:9px 0}.r+.r{border-top:.5px solid var(--line)}.r>span{color:var(--mute);padding-top:2px}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.small{font-size:12px;color:var(--mute);margin-top:10px}
+table{border-collapse:collapse;width:100%;margin-top:18px;background:var(--paper);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:10px 14px;border-bottom:.5px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
+ul.refs{padding-left:18px;color:var(--body)}ul.refs li{margin:4px 0}
+</style></head><body>
+<header>
+<h1>Edit an Item after Triage</h1>
+<p>Today, once an Item leaves Triage you can change its Intent, Project, drop or delete it, but not its words. Your own text is also hidden once Sift writes a summary. Each option below uses the Item you sorted today.</p>
+<nav class="toc"><a href="#how">How you edit</a><a href="#what">What you can edit</a><a href="#refs">References</a></nav>
+</header>
+
+<section class="dec" id="how">
+<h2>How you edit</h2>
+<p class="q">One decision: how the reading pane turns into something you can change.</p>
+<div id="mocks"></div>
+</section>
+
+<section class="dec" id="what">
+<h2>What you can edit</h2>
+<p class="q">Second decision: which parts are yours to change. The AI's Scope Guard and the source text it fetched stay read-only in both.</p>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Your words</th><th>Everything</th></tr></thead>
+<tbody id="fields"></tbody></table></div>
+<div class="opt"><h3>Your words <span class="rec">Recommended</span></h3><div class="note"><div><p>Title, why it matters, next step, command, tags and your own note. These are what you act on and search by; fixing them is the common case.</p><p>Your note (the words you typed for a Problem or Idea) shows under the summary again, so you can see what you're editing.</p></div><p class="con">The summary stays the AI's. If it's wrong, the fix is the title, why or note.</p></div></div>
+<div class="opt"><h3>Everything</h3><div class="note"><div><p>Adds the summary and the Kind (post, article, repo, Idea, Problem…). Kind changes which list an Item lives in: an Idea moved to Problem moves sidebars.</p></div><p class="con">More fields in every edit; Kind rarely wrong because you pick it at capture for your own Items.</p></div></div>
+</section>
+
+<section class="dec" id="refs">
+<h2>References</h2>
+<ul class="refs" id="reflist"><li>Apple Contacts (macOS): an Edit button turns the card into fields; Done saves, Cancel reverts.</li><li>Apple Reminders and Notes (macOS): click text to edit it where it is, saved as you go.</li><li>Apple Calendar / Mail rules: a sheet with a grouped form, Cancel and OK.</li><li><a href="https://www.pinterest.com/pin/392376186306115028/">IBM Carbon inline edit</a>: a pencil appears on hover, then revert and confirm. A clear spec of the states, but heavier than Return and Esc.</li><li><a href="https://www.pinterest.com/pin/363313894961578388/">PatternFly inline edit</a>: nothing shows until hover. It suits one-line cells better than paragraphs.</li><li><a href="https://www.pinterest.com/pin/758926974714454740/">Inline edit foundation (Dribbble)</a>: each field has its own Save and Cancel, which clutters a reading pane.</li><li><a href="https://www.pinterest.com/pin/1096345103076141642/">PromptVault</a>: a frosted three-column Mac detail pane, the closest look to Sift. It shows only the read state.</li></ul>
+</section>
+
+<script>
+{
+const ic={swap:'<path d="M4 7h13l-3-3M20 17H7l3 3"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>',out:'<path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/>',folder:'<path d="M3 7h6l2 2h10v10H3z"/>',trash:'<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',pen:'<path d="M4 20l4-1L19 8l-3-3L5 16z"/>'};
+const I=k=>`<i class="${k==='pen-on'?'on':''}"><svg viewBox="0 0 24 24">${ic[k.replace('-on','')]}</svg></i>`;
+const T={lab:'Idea · Try',title:"Prompt to test: open a new issue for unrelated bugs, don't fix them",meta:'noted today',sum:'A short instruction for Claude Code: when it finds a bug unrelated to the current change, it mentions the bug briefly and opens a new issue. It does not stop to fix it.',next:'Add the sentence to your CLAUDE.md and watch one coding session to see if Claude opens issues instead of fixing side bugs.',why:'Tests whether unrelated bugs get tracked in a new issue without stopping the work.',own:'If you find a bug unrelated to the changes you’re making, mention it briefly and open a new issue to track it. Don’t stop to fix it.',tags:['prompt','claude-code','workflow']};
+const chrome=(pane,tb,extra='')=>`<div class="scroll"><div class="win"><div class="nav"><div class="tl"><i></i><i></i><i></i></div>${[['Today',''],['Triage','3'],['Read','12'],['Try','7',1],['Build','4'],['Know','9'],['Reference','21'],['Ideas','6']].map(([n,c,on])=>`<div class="s${on?' on':''}">${n}<b>${c}</b></div>`).join('')}</div><div class="list"><div class="row on"><b>Prompt to test: open a new issue…</b><span>Idea · today</span></div><div class="row"><b>pi-mono coding agent</b><span>Repo · github.com</span></div><div class="row"><b>Whisper large v3 turbo</b><span>Repo · huggingface.co</span></div></div><div class="pane">${pane}</div><div class="tb">${tb}</div>${extra}</div></div>`;
+const tools=(pen)=>[ 'check','swap','folder',pen,'trash'].map(I).join('');
+const reading=`<div class="lab">${T.lab}</div><div class="ttl">${T.title}</div><div class="meta">${T.meta}</div><p class="sum">${T.sum}</p><div class="own">${T.own}</div><div class="well"><h6>Next step</h6><p>${T.next}</p><div class="btns"><span class="btn">Mark tried</span></div></div>`;
+const A=`<div class="lab">${T.lab}</div><div class="ttl f focus">Prompt to test: open a new issue for unrelated bugs|</div><div class="meta">${T.meta}</div><p class="sum">${T.sum}</p><div class="own hov">${T.own}</div><div class="well"><h6>Next step</h6><p>${T.next}</p></div><div class="small">Hovering a field shows a soft well (your note, above). Click to edit; it saves when you leave the field. ⌘Z undoes.</div>`;
+const B=`<div class="lab">${T.lab}</div><div class="fl">Title</div><div class="f focus" style="font:700 20px/1.2 var(--ui)">${T.title}</div><div class="fl">Why it matters</div><div class="f">${T.why}</div><div class="fl">Next step</div><div class="f">${T.next}</div><div class="fl">Your note</div><div class="f" style="font:14px/1.5 var(--serif)">${T.own}</div><div class="fl">Tags</div><div class="f">${T.tags.map(t=>`<span class="chip">${t} ×</span>`).join('')}</div>`;
+const Btb=`<em>Cancel</em><em class="pri">Done</em>`;
+const C=`<div class="dim"></div><div class="sheet"><h4>Edit Item</h4><div class="grp">${[['Title',T.title],['Why',T.why],['Next step',T.next],['Your note',T.own],['Tags',T.tags.map(t=>`<span class="chip">${t} ×</span>`).join('')]].map(([k,v],i)=>`<div class="r"><span>${k}</span><div class="f${i?'':' focus'}">${v}</div></div>`).join('')}</div><div class="foot"><span class="btn">Cancel</span><span class="btn pri">Save</span></div></div>`;
+const opts=[
+['Edit mode','Recommended',`<p>A pencil in the glass toolbar (⌘E) turns the pane into labelled fields. Done (⌘↩) saves once; Cancel (Esc) puts everything back. Reading stays calm: no field ever looks clickable while you read and select text.</p><p>Every field you can change is visible at once, including the ones that are empty today (no command yet, no tags).</p>`,`One extra click before typing. Same pattern as Contacts on the Mac.`,chrome(B,Btb)],
+['Edit in place','',`<p>The pane looks exactly as it does now. Hover a part and a soft well appears; click and it becomes a field right there. Saves when you leave the field.</p>`,`Clicking to select and copy text now starts an edit. Empty fields (no tags, no command) have nothing to click, so they need an "Add" affordance. Each field saved alone means a commit per field.`,chrome(A,tools('pen'))],
+['Edit sheet','',`<p>The pencil (⌘E) opens a sheet over the window with a grouped form, like New Brief. Cancel or Save.</p>`,`Covers the Item you're editing, so you can't read the summary or source while you fix the title. Heavier than the change usually is.`,chrome(reading,tools('pen-on'),C)]];
+document.getElementById('mocks').innerHTML=opts.map(([n,r,p,c,m])=>`<div class="opt"><h3>${n}${r?` <span class="rec">${r}</span>`:''}</h3><div class="note"><div>${p}</div><p class="con">${c}</p></div>${m}</div>`).join('');
+const F=[['Title','✓','✓'],['Why it matters','✓','✓'],['Next step','✓','✓'],['Command (Try)','✓','✓'],['Tags','✓','✓'],['Your note','✓','✓'],['Summary','','✓'],['Kind','','✓']];
+document.getElementById('fields').innerHTML=F.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body></html>

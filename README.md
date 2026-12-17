@@ -7,7 +7,7 @@ A Mac app for the links, problems and ideas you save and then forget. Share some
 ![Today in Sift](docs/images/today.png)
 
 - **Capture** from any app: ⌥Space, the Share menu, or Services → Save to Sift.
-- **Sorting** runs about a minute later. Only what Claude is unsure about waits for you in Triage.
+- **Sorting** runs about a minute later. Only what Claude is unsure about waits for you in Triage. Fix the title, next step, tags or your own words later with ⌘E.
 - **Briefs** turn what you saved into something to read, such as what's new this week or projects for the weekend. Change them or write your own.
 - **Claude Code** can search and save too, and shows the saved things that fit the repo you open.
 

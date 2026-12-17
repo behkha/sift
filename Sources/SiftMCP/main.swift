@@ -143,6 +143,21 @@ let tools: [[String: Any]] = [
         "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false],
     ],
     [
+        "name": "edit_item",
+        "title": "Edit an Item",
+        "description": "Change an Item's words, only when the user asks: title, why (why it matters to them), next (the next step), command, tags, or note (their own words on a Problem or Idea; links have none). Only the fields given change; an empty command removes it, tags replace the list. Not on an Item Sift is still sorting (status new).",
+        "inputSchema": ["type": "object", "properties": [
+            "id": idProp,
+            "title": ["type": "string"],
+            "why": ["type": "string"],
+            "next": ["type": "string"],
+            "command": ["type": "string", "description": "Shown to the user and confirmed before it runs; empty removes it"],
+            "tags": ["type": "array", "items": ["type": "string"]],
+            "note": ["type": "string", "description": "The user's own words on a Problem or Idea"],
+        ], "required": ["id"]],
+        "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false],
+    ],
+    [
         "name": "mark_done",
         "title": "Mark Done",
         "description": "Mark an Item Done. Done per Intent: read: read and summarised; try: tried or installed; build: turned into a project or dropped; know: Sift does it by Expiry; reference: never Done, so ask first. It leaves its Intent list; set_intent opens it again.",
@@ -244,6 +259,18 @@ func call(_ name: String, _ a: [String: Any]) throws -> Any {
         var d = card(r)
         d["was"] = [it.intent?.rawValue ?? "none", it.status.rawValue].joined(separator: ", ")
         return d
+
+    case "edit_item":
+        let it = try item(a)
+        guard it.status != .new else { throw ToolError(message: "Sift is still sorting this Item; edit it once it is sorted.") }
+        let change = ItemEdit(title: a["title"] as? String, why: a["why"] as? String, next: a["next"] as? String,
+                              command: a["command"] as? String, tags: a["tags"] as? [String],
+                              note: it.kind.isOwn ? a["note"] as? String : nil)
+        if a["note"] != nil, !it.kind.isOwn { throw ToolError(message: "Only a Problem or Idea has a note; this Item is a \(it.kind.rawValue).") }
+        guard !change.isEmpty else { throw ToolError(message: "Give at least one of title, why, next, command, tags, note.") }
+        let r = lib.edit(it, change)
+        lib.commitNow()
+        return full(r)
 
     case "mark_done":
         let r = lib.markDone(try item(a))

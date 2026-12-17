@@ -19,6 +19,7 @@ When the `sift` tools are there, use them; they write the app's own format and c
 | what did I save about X | `find_items` (`query`; `status: all` to include Done and dropped) |
 | tell me more about that one | `get_item` |
 | make it a try / change it to read | `set_intent` |
+| rename it / change the next step / fix the tags | `edit_item` (only the fields to change) |
 | I read it / tried it / built it | `mark_done` |
 | drop it | `drop_item` |
 | what's in Triage | `list_triage`, then confirm each with `set_intent` or `drop_item` |

@@ -206,6 +206,8 @@ extension AppModel {
 
     func markDone(_ item: Item) { mirror(library.markDone(item)) }
 
+    func edit(_ item: Item, _ change: ItemEdit) { mirror(library.edit(item, change)) }
+
     func touch(_ item: Item) { mirror(library.touch(item)) }
 }
 
