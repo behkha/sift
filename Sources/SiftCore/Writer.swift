@@ -35,7 +35,7 @@ public enum Writer {
     }
 
     /// A global CLAUDE.md may ask Claude to start replies with the user's name; a field must never carry that.
-    static func clean(_ s: String, name: String) -> String {
+    public static func clean(_ s: String, name: String) -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         // The name in Settings, and the Mac account's first name in case Settings has none.
         for n in [name, NSFullUserName().split(separator: " ").first.map(String.init) ?? ""] where !n.isEmpty {

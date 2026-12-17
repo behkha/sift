@@ -33,14 +33,14 @@ public struct SiftSettings: Codable, Sendable, Equatable {
         "brief": Job(model: "opus", effort: "medium"),
         // ⌘↩ in the capture panel: fast, because the user is waiting.
         "write": Job(model: "haiku", effort: "low"),
+        // Built-in chat and Today's lines: the user is reading along.
+        "chat": Job(model: "sonnet", effort: "low"),
     ]
     public var appearance: Appearance = .system
     /// Seconds to wait after the last capture before a sorting batch runs.
     public var sortDelaySeconds: Double = 60
     /// Below this confidence an Item goes to Triage.
     public var triageBelow: Double = 0.7
-    public var knowExpiryDays: Int = 30
-    public var keepOrDropDays: Int = 60
     /// Absolute path to `claude`; found automatically when nil.
     public var claudePath: String?
     /// The Claude Code account the AI jobs run as: its config folder (`CLAUDE_CONFIG_DIR`).
@@ -56,7 +56,7 @@ public struct SiftSettings: Codable, Sendable, Equatable {
     /// The user in a prompt: their name, or "the user".
     public var who: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? "the user" : name.trimmingCharacters(in: .whitespaces) }
 
-    var aboutPrompt: String {
+    public var aboutPrompt: String {
         let t = about.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? "" : "About \(who), in their own words: \(t)\n"
     }
@@ -73,8 +73,6 @@ public struct SiftSettings: Codable, Sendable, Equatable {
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? d.appearance
         sortDelaySeconds = (try? c.decode(Double.self, forKey: .sortDelaySeconds)) ?? d.sortDelaySeconds
         triageBelow = (try? c.decode(Double.self, forKey: .triageBelow)) ?? d.triageBelow
-        knowExpiryDays = (try? c.decode(Int.self, forKey: .knowExpiryDays)) ?? d.knowExpiryDays
-        keepOrDropDays = (try? c.decode(Int.self, forKey: .keepOrDropDays)) ?? d.keepOrDropDays
         name = (try? c.decode(String.self, forKey: .name)) ?? d.name
         about = (try? c.decode(String.self, forKey: .about)) ?? d.about
         claudePath = try? c.decode(String.self, forKey: .claudePath)

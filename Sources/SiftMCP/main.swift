@@ -11,7 +11,7 @@ let lib = Library(root: Library.shared.root)
 signal(SIGPIPE, SIG_IGN)
 /// Link fetches still running, so stdin EOF can wait for them before the last commit.
 let fetches = DispatchGroup()
-let version = "1.3.0"
+let version = "1.4.0"
 let protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 struct ToolError: Error { let message: String }
@@ -39,13 +39,17 @@ func log(_ s: String) { FileHandle.standardError.write(Data("sift-mcp: \(s)\n".u
 func card(_ i: Item) -> [String: Any] {
     var d: [String: Any] = ["id": i.id, "title": i.title, "kind": i.kind.rawValue, "status": i.status.rawValue,
                             "source": i.source.rawValue, "created": iso.string(from: i.created)]
-    if let v = i.intent { d["intent"] = v.rawValue }
+    if let v = i.intent { d["intent"] = v }
     if let v = i.url { d["url"] = v }
     if !i.why.isEmpty { d["why"] = i.why }
     if !i.next.isEmpty { d["next"] = i.next }
+    if !i.step.isEmpty { d["do"] = i.step }
+    if let v = i.minutes { d["minutes"] = v }
+    if let v = i.started { d["started"] = iso.string(from: v) }
+    if let v = i.outcome { d["outcome"] = v }
     if let v = i.project { d["project"] = v.id }
     if let v = i.unsure { d["unsure"] = v }
-    if let v = i.alt { d["alt"] = v.rawValue }
+    if let v = i.alt { d["alt"] = v }
     return d
 }
 
@@ -84,28 +88,44 @@ func item(_ a: [String: Any]) throws -> Item {
     return it
 }
 
-func intent(_ a: [String: Any]) throws -> Intent {
-    guard let s = string(a, "intent"), let i = Intent(loose: s) else {
-        throw ToolError(message: "intent must be one of read, try, build, know, reference.")
+/// The Intents as the user has them now (files can change while Claude Code runs).
+func intents() -> [Intent] { lib.loadIntents() }
+
+func intent(_ a: [String: Any]) throws -> String {
+    let all = intents()
+    guard let s = string(a, "intent").map(Frontmatter.intentID), all.contains(where: { $0.id == s }) else {
+        throw ToolError(message: "intent must be one of \(all.map(\.id).joined(separator: ", ")). list_intents says what goes in each.")
     }
-    return i
+    return s
+}
+
+/// An Intent as list_intents shows it.
+func intentCard(_ i: Intent, items: [Item]) -> [String: Any] {
+    var d: [String: Any] = ["id": i.id, "name": i.name, "icon": i.icon, "color": i.color.rawValue, "left": i.left.raw,
+                            "about": i.about, "can_start": i.canStart,
+                            "open_items": items.filter { $0.intent == i.id && ($0.status == .sorted || $0.status == .new) }.count]
+    if i.canStart { d["start"] = i.start }
+    return d
 }
 
 func appRunning() -> Bool { Shell.run("/usr/bin/pgrep", ["-xq", "Sift"]).status == 0 }
 
 // MARK: Tools
 
-let intents = Intent.allCases.map(\.rawValue)
 let idProp: [String: Any] = ["type": "string", "description": "The Item's id, e.g. 2026-12-15-github-mattpocock-skills"]
 
 /// Every list the app can show. Briefs are the user's Recipes, so they differ per library.
-func sections() -> [String] { ["today", "triage"] + intents + ["problems", "ideas"] + lib.loadRecipes().map(\.id) + [Brief.project, "settings"] }
+func sections() -> [String] { ["today", "triage", "done"] + intents().map(\.id) + lib.loadRecipes().map(\.id) + [Brief.project, "settings"] }
 
-let tools: [[String: Any]] = [
+/// The tool list, built when asked, so Intent ids in it are the user's current ones.
+func tools() -> [[String: Any]] {
+let ids = intents().map(\.id)
+let idsText = ids.joined(separator: ", ")
+return [
     [
         "name": "save_item",
         "title": "Save to Sift",
-        "description": "Save a link, a Problem or an Idea to Sift as a new Item, the same way the Share menu and ⌥Space do. A URL in `text` becomes a link Item (title fetched from the web); otherwise the text is saved as the user's own Idea, or Problem with kind problem. Saving a link already in Sift returns that Item (and reopens it if it was Done or dropped). The Sift app sorts new Items into an Intent about a minute later.",
+        "description": "Save a link, a Problem or an Idea to Sift as a new Item, the same way the Share menu and ⌥Space do. A URL in `text` becomes a link Item (title fetched from the web); otherwise the text is saved as the user's own Idea, or Problem with kind problem. Saving a link already in Sift returns that Item (and reopens it if it was Done or dropped). The Sift app sorts new Items into an Intent about a minute later; a Problem or Idea goes to the problems or ideas Intent at once.",
         "inputSchema": ["type": "object", "properties": [
             "text": ["type": "string", "description": "A URL, or the user's own words for a Problem or Idea"],
             "kind": ["type": "string", "enum": ["problem", "idea"], "description": "Save the text as the user's own Problem or Idea, even if it holds a URL"],
@@ -120,7 +140,7 @@ let tools: [[String: Any]] = [
         "description": "Find saved Items by words (title, why, tags, summary, URL, author, fetched text), best match first. Leave out `query` to list the newest. By default only open Items (new, sorted, in Triage); set status to see Done or dropped ones.",
         "inputSchema": ["type": "object", "properties": [
             "query": ["type": "string", "description": "Words that must all appear, e.g. \"swiftui glass\""],
-            "intent": ["type": "string", "enum": intents],
+            "intent": ["type": "string", "enum": ids],
             "kind": ["type": "string", "enum": Kind.allCases.map(\.rawValue)],
             "status": ["type": "string", "enum": ["open", "new", "sorted", "triage", "done", "dropped", "all"], "default": "open"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 50, "default": 10],
@@ -137,20 +157,23 @@ let tools: [[String: Any]] = [
     [
         "name": "set_intent",
         "title": "Set Intent",
-        "description": "Set or change an Item's Intent (read, try, build, know, reference). Same as choosing it in Triage: the Item leaves Triage, counts as confirmed by the user, and a Done or dropped Item opens again. On an Item not sorted yet, Sift keeps this Intent when it sorts.",
-        "inputSchema": ["type": "object", "properties": ["id": idProp, "intent": ["type": "string", "enum": intents]],
+        "description": "Set or change an Item's Intent (\(idsText); list_intents says what goes in each). Same as choosing it in Triage: the Item leaves Triage, counts as confirmed by the user, and a Done or dropped Item opens again. On an Item not sorted yet, Sift keeps this Intent when it sorts.",
+        "inputSchema": ["type": "object", "properties": ["id": idProp, "intent": ["type": "string", "enum": ids]],
                         "required": ["id", "intent"]],
         "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false],
     ],
     [
         "name": "edit_item",
         "title": "Edit an Item",
-        "description": "Change an Item's words, only when the user asks: title, why (why it matters to them), next (the next step), command, tags, or note (their own words on a Problem or Idea; links have none). Only the fields given change; an empty command removes it, tags replace the list. Not on an Item Sift is still sorting (status new).",
+        "description": "Change an Item's words, only when the user asks: title, why (why it matters to them), next (the next step), do (that step as a short title), minutes, outcome (what came of it), command, tags, or note (their own words on a Problem or Idea; links have none). Only the fields given change; an empty command or outcome removes it, minutes 0 removes it, tags replace the list. Not on an Item Sift is still sorting (status new).",
         "inputSchema": ["type": "object", "properties": [
             "id": idProp,
             "title": ["type": "string"],
             "why": ["type": "string"],
             "next": ["type": "string"],
+            "do": ["type": "string", "description": "The next step as a title, verb first, at most 8 words"],
+            "minutes": ["type": "integer", "enum": [0] + Sorter.minuteSteps],
+            "outcome": ["type": "string", "description": "One line on what came of it"],
             "command": ["type": "string", "description": "Shown to the user and confirmed before it runs; empty removes it"],
             "tags": ["type": "array", "items": ["type": "string"]],
             "note": ["type": "string", "description": "The user's own words on a Problem or Idea"],
@@ -160,8 +183,8 @@ let tools: [[String: Any]] = [
     [
         "name": "mark_done",
         "title": "Mark Done",
-        "description": "Mark an Item Done. Done per Intent: read: read and summarised; try: tried or installed; build: turned into a project or dropped; know: Sift does it by Expiry; reference: never Done, so ask first. It leaves its Intent list; set_intent opens it again.",
-        "inputSchema": ["type": "object", "properties": ["id": idProp], "required": ["id"]],
+        "description": "Mark an Item Done, with its outcome: one line on what came of it, in plain words (\"Installed it; it is in my CLAUDE.md now\"). Only for Items in an Intent you can start (list_intents, can_start); Items in the others are kept, not done, so ask first. It leaves its Intent list and shows on the Done page; set_intent opens it again.",
+        "inputSchema": ["type": "object", "properties": ["id": idProp, "outcome": ["type": "string", "description": "What came of it, one line"]], "required": ["id"]],
         "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false],
     ],
     [
@@ -179,6 +202,35 @@ let tools: [[String: Any]] = [
         "annotations": ["readOnlyHint": true, "openWorldHint": false],
     ],
     [
+        "name": "list_intents",
+        "title": "List Intents",
+        "description": "The user's Intents in their order: id, name, icon, colour, what goes there (about), what Claude does when they start one (start), what happens to Items left alone (left), and how many open Items each holds. Intents without a start text hold things to keep, not do.",
+        "inputSchema": ["type": "object", "properties": [:]],
+        "annotations": ["readOnlyHint": true, "openWorldHint": false],
+    ],
+    [
+        "name": "save_intent",
+        "title": "Make or change an Intent",
+        "description": "Create an Intent, or change one (give its id), only when the user asks. name, icon (an SF Symbol name or one emoji), color, about (what goes here; Sift sorts by it), start (what Claude does when they start one; empty for a list of things to keep), left (stay, ask <days>, or expire <days>). Only the fields given change.",
+        "inputSchema": ["type": "object", "properties": [
+            "id": ["type": "string", "description": "An existing Intent's id, to change it. Leave out to create one."],
+            "name": ["type": "string"],
+            "icon": ["type": "string"],
+            "color": ["type": "string", "enum": IntentColor.allCases.map(\.rawValue)],
+            "about": ["type": "string"],
+            "start": ["type": "string"],
+            "left": ["type": "string", "description": "stay, ask 30, ask 60, ask 90, expire 7 or expire 30"],
+        ]],
+        "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false],
+    ],
+    [
+        "name": "list_today",
+        "title": "Today's picks",
+        "description": "The up to three Items Sift proposes to start today (its picks), the same as the Today page: open ones first, then ones finished today with their outcome.",
+        "inputSchema": ["type": "object", "properties": [:]],
+        "annotations": ["readOnlyHint": true, "openWorldHint": false],
+    ],
+    [
         "name": "open_in_app",
         "title": "Open in Sift",
         "description": "Show an Item, or a list, in the Sift app's main window. Give `id` for one Item, or `section` for a list or Brief.",
@@ -189,6 +241,7 @@ let tools: [[String: Any]] = [
         "annotations": ["readOnlyHint": true, "openWorldHint": false],
     ],
 ]
+}
 
 func call(_ name: String, _ a: [String: Any]) throws -> Any {
     switch name {
@@ -257,23 +310,24 @@ func call(_ name: String, _ a: [String: Any]) throws -> Any {
         let r = lib.accept(it, as: to)
         lib.commitNow()
         var d = card(r)
-        d["was"] = [it.intent?.rawValue ?? "none", it.status.rawValue].joined(separator: ", ")
+        d["was"] = [it.intent ?? "none", it.status.rawValue].joined(separator: ", ")
         return d
 
     case "edit_item":
         let it = try item(a)
         guard it.status != .new else { throw ToolError(message: "Sift is still sorting this Item; edit it once it is sorted.") }
         let change = ItemEdit(title: a["title"] as? String, why: a["why"] as? String, next: a["next"] as? String,
+                              step: a["do"] as? String, minutes: a["minutes"] as? Int, outcome: a["outcome"] as? String,
                               command: a["command"] as? String, tags: a["tags"] as? [String],
                               note: it.kind.isOwn ? a["note"] as? String : nil)
         if a["note"] != nil, !it.kind.isOwn { throw ToolError(message: "Only a Problem or Idea has a note; this Item is a \(it.kind.rawValue).") }
-        guard !change.isEmpty else { throw ToolError(message: "Give at least one of title, why, next, command, tags, note.") }
+        guard !change.isEmpty else { throw ToolError(message: "Give at least one of title, why, next, do, minutes, outcome, command, tags, note.") }
         let r = lib.edit(it, change)
         lib.commitNow()
         return full(r)
 
     case "mark_done":
-        let r = lib.markDone(try item(a))
+        let r = lib.markDone(try item(a), outcome: string(a, "outcome"))
         lib.commitNow()
         return card(r)
 
@@ -286,13 +340,52 @@ func call(_ name: String, _ a: [String: Any]) throws -> Any {
         let waiting = lib.triage()
         return ["count": waiting.count, "items": waiting.map(card)]
 
+    case "list_intents":
+        let all = lib.loadAll()
+        return ["intents": intents().map { intentCard($0, items: all) }]
+
+    case "save_intent":
+        // Only the app makes intents/ (with every starter, or by moving an older library): never one file alone.
+        guard FileManager.default.fileExists(atPath: lib.intentsDir.path) else {
+            throw ToolError(message: "Open the Sift app once first: it sets up the Intents for this library.")
+        }
+        let all = intents()
+        var it: Intent
+        if let id = string(a, "id") {
+            guard let found = all.named(id) else { throw ToolError(message: "No Intent \"\(id)\". list_intents shows them.") }
+            it = found
+        } else {
+            guard let name = string(a, "name") else { throw ToolError(message: "A new Intent needs a name.") }
+            it = Intent(id: lib.newIntentID(name: name), name: name, icon: "circle", color: .gray,
+                        order: (all.map(\.order).filter { $0 < Int.max }.max() ?? -1) + 1, about: "")
+        }
+        if let v = string(a, "name") { it.name = v }
+        if let v = string(a, "icon") { it.icon = v }
+        if let v = string(a, "color") {
+            guard let c = IntentColor(rawValue: v.lowercased()) else { throw ToolError(message: "color must be one of \(IntentColor.allCases.map(\.rawValue).joined(separator: ", ")).") }
+            it.color = c
+        }
+        if let v = a["about"] as? String { it.about = v }
+        if let v = a["start"] as? String { it.start = v }
+        if let v = string(a, "left") { it.left = Intent.Left(v) }
+        lib.save(it)
+        lib.commitNow()
+        return intentCard(it, items: lib.loadAll())
+
+    case "list_today":
+        // The app keeps the day's file; this only reads it, brought up to date in memory.
+        let all = lib.loadAll()
+        let day = Today.load(in: lib).refreshed(items: all, intents: intents())
+        let picks = day.picks.compactMap { id in all.first { $0.id == id } }
+        return ["date": day.date, "title": day.title(items: all), "picks": picks.map(card)]
+
     case "open_in_app":
         var q: String
         var shown: String
         if string(a, "id") != nil {
             let it = try item(a)
             q = "item=\(it.id)"
-            shown = it.home.map { "Shown in \($0 == "triage" ? "Triage" : $0)." }
+            shown = it.home(in: Set(intents().map(\.id))).map { "Shown in \($0 == "triage" ? "Triage" : intents().title($0))." }
                 ?? "This Item is \(it.status == .new ? "not sorted yet" : it.status.rawValue), so no list shows it; Sift opened Today."
         } else {
             let s = string(a, "section") ?? "today"
@@ -328,12 +421,12 @@ func handle(_ msg: [String: Any]) {
             "protocolVersion": protocols.contains(asked) ? asked : protocols[0],
             "capabilities": ["tools": ["listChanged": false]],
             "serverInfo": ["name": "sift", "title": "Sift", "version": version],
-            "instructions": "Sift is \(lib.loadSettings().who)'s personal AI inbox (\(lib.root.path)). Every Item has one Intent: read, try, build, know or reference; unsure ones wait in Triage. Use these tools rather than editing Item files by hand. Never run an Item's command without showing it and asking first.",
+            "instructions": "Sift is \(lib.loadSettings().who)'s personal AI inbox (\(lib.root.path)). Every Item has one Intent, the user's own list (list_intents: \(intents().map(\.id).joined(separator: ", "))); unsure ones wait in Triage. When the user finishes one, mark it done with a one-line outcome. Use these tools rather than editing Item files by hand. Never run an Item's command without showing it and asking first.",
         ])
     case "ping":
         reply([String: Any]())
     case "tools/list":
-        reply(["tools": tools])
+        reply(["tools": tools()])
     case "tools/call":
         guard let name = params["name"] as? String else { return fail(-32602, "Missing tool name") }
         let args = params["arguments"] as? [String: Any] ?? [:]

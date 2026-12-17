@@ -37,7 +37,7 @@ public enum Frontmatter {
         }
         put("title", item.title)
         putRaw("kind", item.kind.rawValue)
-        putRaw("intent", item.intent?.rawValue)
+        putRaw("intent", item.intent)
         putRaw("status", item.status.rawValue)
         putRaw("source", item.source.rawValue)
         put("url", item.url)
@@ -46,10 +46,12 @@ public enum Frontmatter {
         put("why", item.why)
         put("summary", item.summary)
         put("next", item.next)
+        put("do", item.step)
+        if let m = item.minutes { lines.append("minutes: \(m)") }
         put("command", item.command)
         put("scope_guard", item.scopeGuard)
         if let c = item.confidence { lines.append("confidence: \(String(format: "%.2f", c))") }
-        putRaw("alt", item.alt?.rawValue)
+        putRaw("alt", item.alt)
         put("unsure", item.unsure)
         put("story", item.story)
         putList("related", item.related)
@@ -58,6 +60,8 @@ public enum Frontmatter {
         putDate("sorted", item.sorted)
         putDate("touched", item.touched)
         putDate("done", item.doneAt)
+        putDate("started", item.started)
+        put("outcome", item.outcome)
         lines.append("---")
         lines.append("")
         lines.append(item.body)
@@ -81,7 +85,7 @@ public enum Frontmatter {
             source: str("source").flatMap(Source.init(rawValue:)) ?? .web,
             created: date("created") ?? Date()
         )
-        item.intent = str("intent").flatMap(Intent.init(loose:))
+        item.intent = str("intent").map(Self.intentID)
         item.status = str("status").flatMap(Status.init(rawValue:)) ?? .new
         item.url = str("url")
         item.author = str("author")
@@ -89,10 +93,12 @@ public enum Frontmatter {
         item.why = str("why") ?? ""
         item.summary = str("summary") ?? ""
         item.next = str("next") ?? ""
+        item.step = str("do") ?? ""
+        item.minutes = str("minutes").flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
         item.command = str("command")
         item.scopeGuard = str("scope_guard")
         item.confidence = str("confidence").flatMap(Double.init)
-        item.alt = str("alt").flatMap(Intent.init(loose:))
+        item.alt = str("alt").map(Self.intentID)
         item.unsure = str("unsure")
         item.story = str("story")
         item.related = list("related")
@@ -100,8 +106,16 @@ public enum Frontmatter {
         item.sorted = date("sorted")
         item.touched = date("touched")
         item.doneAt = date("done")
+        item.started = date("started")
+        item.outcome = str("outcome")
         item.body = body
         return item
+    }
+
+    /// An Intent id as written by hand or by an older Sift: lowercased, `ref` meaning reference.
+    public static func intentID(_ raw: String) -> String {
+        let s = raw.lowercased().trimmingCharacters(in: .whitespaces)
+        return s == "ref" ? "reference" : s
     }
 
     /// The raw `key: value` lines between the `---` marks, and the text after them.

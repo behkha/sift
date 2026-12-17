@@ -7,7 +7,7 @@
     {
       "name": "sift",
       "source": "./plugin",
-      "description": "Sift library skills and repo matching for Claude Code"
+      "description": "Sift library tools and skills for Claude Code: save, find, finish Items, Intents, today's picks, repo matching"
     }
   ],
   "description": "Sift: your personal AI inbox inside Claude Code"

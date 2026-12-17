@@ -8,25 +8,51 @@ struct ItemDetail: View {
     let item: Item
     @LocalState private var confirmInstall = false
     @LocalState private var pickingProject = false
+    /// The Project popover asked for by Open in Claude Code: shown at the chips, where the click was.
+    @LocalState private var pickingForCode = false
     /// Edit mode (approved in docs/design/edit-options.html): the pane turns into fields, Done saves once.
     @LocalState private var draft: Draft?
     /// The Item's words when editing began: only what the user changed since is saved.
     @LocalState private var original: Draft?
     @FocusState private var field: EditField?
 
+    private var conversation: Conversation { ChatHub.shared.conversation(for: .item(item.id)) }
+
     var body: some View {
-        ScrollView {
+        let chat = conversation
+        ChatScroll(conversation: chat, startAtBottom: false) {
             VStack(alignment: .leading, spacing: 22) {
-                if let draft { editor(draft) } else { reading }
+                if let draft { editor(draft) } else {
+                    reading
+                    if !chat.entries.isEmpty || chat.streaming || chat.failure != nil {
+                        Hairline()
+                        ConversationView(conversation: chat)
+                    }
+                }
             }
-            .frame(maxWidth: 560, alignment: .leading)
-            .padding(.horizontal, 56)
-            .padding(.top, 64)
-            .padding(.bottom, 40)
+            .frame(maxWidth: 600, alignment: .leading)
+            .padding(.leading, 48)
+            .padding(.trailing, 56)
+            .padding(.top, 60)
+            .padding(.bottom, 180)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .overlay(alignment: .topTrailing) { toolbar.padding(.trailing, 16).padding(.top, 12) }
+        .overlay(alignment: .bottom) {
+            if draft == nil {
+                ComposerDock {
+                    Composer(hint: "Ask about this", conversation: chat, chips: chips(chat)) { chat.send($0) }
+                }
+                .popover(isPresented: $pickingForCode, arrowEdge: .top) { ProjectPopover(item: item).environment(model) }
+            }
+        }
+        .contextMenu { if !chat.isEmpty { Button("Clear Conversation") { chat.clear() } } }
+        // Open in Claude Code needs a folder: ask with the Project popover, then go on once one is set.
+        .onChange(of: model.claudeCodeWaiting) { if model.claudeCodeWaiting == item.id { pickingForCode = true } }
+        .onChange(of: pickingForCode) {
+            guard !pickingForCode, model.claudeCodeWaiting == item.id else { return }
+            if case .folder? = model.library.load(item.id)?.project { model.openInClaudeCode(item) } else { model.claudeCodeWaiting = nil }
+        }
         .background {
             Button("") { beginEditing() }.keyboardShortcut("e", modifiers: .command).hidden().disabled(!canEdit || draft != nil)
         }
@@ -43,13 +69,15 @@ struct ItemDetail: View {
 
     @ViewBuilder
     private var reading: some View {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(label)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(item.intent.map(Palette.text) ?? Palette.secondary)
+                        .foregroundStyle(Palette.text(model.intent(item.intent)))
                     Text(item.title)
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.system(size: 26, weight: .bold))
                         .tracking(-0.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .direction(of: item.title)
                         .foregroundStyle(Palette.label)
                         .textSelection(.enabled)
                     Text(meta)
@@ -63,6 +91,7 @@ struct ItemDetail: View {
                         .lineSpacing(6)
                         .foregroundStyle(Palette.label)
                         .textSelection(.enabled)
+                        .direction(of: item.summary)
                 } else if item.status == .new {
                     Text("Sorting in a minute.")
                         .font(.serif(17))
@@ -75,8 +104,11 @@ struct ItemDetail: View {
                         IntentRow(item: item) { model.accept(item, as: $0) }
                     }
                 }
-                nextStep
-                if let guardNote = item.scopeGuard, item.intent == .build {
+                switch item.status {
+                case .done, .dropped: finishedState
+                default: nextStep
+                }
+                if let guardNote = item.scopeGuard {
                     well(title: "Scope Guard") {
                         Text(guardNote).font(.system(size: 14)).foregroundStyle(Palette.label).lineSpacing(3)
                     }
@@ -93,8 +125,47 @@ struct ItemDetail: View {
 
     // MARK: Parts
 
+    /// Once started or talking (CONTRACT §4): Open in Claude Code (the filled one), Done, Drop it. Done is the same
+    /// everywhere: done at once, on this Mac, then "What came of it?" in place.
+    private func chips(_ chat: Conversation) -> [Composer.Chip] {
+        guard item.status == .sorted || item.status == .triage, chat.hasTalked || item.started != nil else { return [] }
+        var c = [Composer.Chip(title: "Open in Claude Code", primary: true) { model.openInClaudeCode(item) }]
+        if canStart { c.append(.init(title: "Done") { model.finishAsking(item) }) }
+        c.append(.init(title: "Drop it") { model.dropWithUndo(item) })
+        return c
+    }
+
+    private var canStart: Bool { model.intent(item.intent)?.canStart == true && item.status == .sorted }
+
+    /// Done: a green check, the day, what came of it (editable) and a quiet Reopen. Dropped: the word and Reopen.
+    private var finishedState: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: item.status == .done ? "checkmark.circle.fill" : "xmark.circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(item.status == .done ? Palette.green : Palette.secondary)
+                Text(item.status == .done ? "Done" : "Dropped").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.label)
+                if let d = item.doneAt {
+                    Text(DonePage.when(d)).font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                }
+                Spacer()
+                QuietButton("Reopen") { model.reopen(item) }
+            }
+            if item.status == .done {
+                OutcomeField(item: item, autofocus: model.askingOutcome == item.id) { model.askingOutcome = nil }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.well, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The Intent's name in its colour (ChatPage.dc.html); "Triage" while it waits there.
     private var label: String {
-        [item.kind.title, item.intent?.title].compactMap { $0 }.joined(separator: " · ")
+        if item.needsTriage(model.intentIDs) { return "Triage" }
+        return item.intent.map { model.intents.title($0) } ?? item.kind.title
     }
 
     private var meta: String {
@@ -130,30 +201,28 @@ struct ItemDetail: View {
         }
     }
 
+    /// Start is the one filled button (CONTRACT §4); without one, opening the source is. Before Start the one Done sits
+    /// here; once started or talking it is the chip under the conversation, and Start shows again only for a started
+    /// Item whose conversation is empty (it then sends the Start text).
     @ViewBuilder
     private var actions: some View {
+        let chat = conversation
+        let fresh = item.started == nil && !chat.hasTalked
+        let showStart = canStart && (fresh || (item.started != nil && chat.isEmpty))
         HStack(spacing: 8) {
-            if item.intent == .try, item.command != nil {
-                Button("Install…") { confirmInstall = true }.buttonStyle(.glassProminent)
+            if showStart {
+                FilledButton(title: "Start", big: true) { model.startItem(item) }
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+            if item.command != nil {
+                QuietButton("Install…", big: true) { confirmInstall = true }
             } else if item.url != nil {
-                Button("Open") { openSource() }.buttonStyle(.glassProminent)
+                if canStart { QuietButton("Open", big: true) { openSource() } }
+                else { FilledButton(title: "Open", big: true) { openSource() } }
             }
-            if item.intent == .build, item.status == .sorted {
-                BriefButton(kind: Brief.project, item: item).buttonStyle(.glass)
+            if canStart, fresh {
+                QuietButton("Done", big: true) { model.finishAsking(item) }
             }
-            if let done = doneLabel, item.status == .sorted {
-                Button(done) { model.markDone(item) }.buttonStyle(.glass)
-            }
-        }
-        .controlSize(.large)
-    }
-
-    private var doneLabel: String? {
-        switch item.intent {
-        case .read: "Mark read"
-        case .try: "Mark tried"
-        case .build: item.kind.isOwn ? "Mark done" : "Mark built"
-        default: nil
         }
     }
 
@@ -247,12 +316,10 @@ struct ItemDetail: View {
     private var readBar: some View {
         GlassEffectContainer {
             HStack(spacing: 2) {
-                if item.status == .sorted {
-                    toolButton("checkmark", "Mark done") { model.markDone(item) }
-                }
                 Menu {
-                    ForEach(Intent.allCases) { i in
-                        Button(i.title) { model.accept(item, as: i) }.disabled(i == item.intent && item.status == .sorted)
+                    ForEach(model.intents) { i in
+                        // Its list changes with it.
+                        Button(i.name) { model.accept(item, as: i.id); model.reveal(item.id) }.disabled(i.id == item.intent && item.status == .sorted)
                     }
                     Divider()
                     Button("Drop") { model.drop(item) }
@@ -265,8 +332,8 @@ struct ItemDetail: View {
                 .fixedSize()
                 .help("Change intent")
                 .accessibilityLabel("Change intent")
-                if item.url != nil {
-                    toolButton("arrow.up.right.square", "Open source") { openSource() }
+                if item.scopeGuard != nil || item.intent == "build" {
+                    ProjectBriefTool(item: item)
                 }
                 toolButton("folder", "Project") { pickingProject = true }
                     .popover(isPresented: $pickingProject, arrowEdge: .bottom) { ProjectPopover(item: item).environment(model) }
@@ -300,11 +367,12 @@ struct ItemDetail: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(item.intent.map(Palette.text) ?? Palette.secondary)
+                .foregroundStyle(Palette.text(model.intent(item.intent)))
             editField("Title", .title, text: bind(\.title), font: .system(size: 22, weight: .bold))
             editField("Why it matters", .why, text: bind(\.why))
             editField("Next step", .next, text: bind(\.next))
-            if item.intent == .try || item.command != nil {
+            editField("Short step", .step, text: bind(\.step))
+            if item.command != nil || model.intent(item.intent)?.canStart == true {
                 editField("Command", .command, text: bind(\.command), font: .system(size: 12, design: .monospaced))
             }
             if item.kind.isOwn {
@@ -394,7 +462,7 @@ struct ItemDetail: View {
 
 /// What Edit mode holds while the user types. Saved once, on Done, and only the fields that changed.
 private struct Draft: Equatable {
-    var title, why, next, command, note: String
+    var title, why, next, step, command, note: String
     var tags: [String]
     /// A tag typed but not added yet; Done keeps it.
     var adding = ""
@@ -403,6 +471,7 @@ private struct Draft: Equatable {
         title = item.title
         why = item.why
         next = item.next
+        step = item.step
         command = item.command ?? ""
         note = item.kind.isOwn ? item.body : ""
         // The Sorter writes tags as Claude gave them; clean them here so an untouched draft saves nothing.
@@ -416,12 +485,12 @@ private struct Draft: Equatable {
             a.trimmingCharacters(in: .whitespacesAndNewlines) == b.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : a
         }
         return ItemEdit(title: diff(title, base.title), why: diff(why, base.why), next: diff(next, base.next),
-                        command: diff(command, base.command), tags: tags == base.tags ? nil : tags,
+                        step: diff(step, base.step), command: diff(command, base.command), tags: tags == base.tags ? nil : tags,
                         note: diff(note, base.note))
     }
 }
 
-enum EditField: Hashable { case title, why, next, command, note, tags }
+enum EditField: Hashable { case title, why, next, step, command, note, tags }
 
 extension View {
     /// A solid field box with the system focus ring colour while it has focus.

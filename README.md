@@ -2,16 +2,23 @@
 
 # Sift
 
-A Mac app for the links, problems and ideas you save and then forget. Share something to Sift and Claude Code says what it is for: read, try, build, know or reference. Sift then brings it back when it is useful.
+A Mac app that turns the links, problems and ideas you save into things you did. Share something to Sift and Claude Code sorts it into one of your Intents (Read, Try, Build, Ideas, Problems, or lists you make) with a next step that takes one sitting. Each day Sift picks up to three to start.
 
 ![Today in Sift](docs/images/today.png)
 
 - **Capture** from any app: ⌥Space, the Share menu, or Services → Save to Sift.
 - **Sorting** runs about a minute later. Only what Claude is unsure about waits for you in Triage. Fix the title, next step, tags or your own words later with ⌘E.
+- **Today** picks up to three things to start, in the time you have. Start one and Claude walks you through it on the Item's page; say it's done and Sift keeps what came of it.
+- **Intents** are yours: make one with its own colour, icon and what Claude should do when you start one.
+- **Chat**: ask about one Item, or ask and find across everything you saved (⌘K). Every change Claude makes shows with Undo.
 - **Briefs** turn what you saved into something to read, such as what's new this week or projects for the weekend. Change them or write your own.
-- **Claude Code** can search and save too, and shows the saved things that fit the repo you open.
+- **Claude Code** can search, save and finish Items too, opens an Item in its project folder, and shows the saved things that fit the repo you open.
 
-![A list and one Item](docs/images/try.png)
+![An Intent's page](docs/images/try.png)
+
+![An Item and its conversation](docs/images/chat.png)
+
+![Making an Intent](docs/images/intent.png)
 
 ![Capture](docs/images/capture.png)
 
@@ -19,7 +26,7 @@ A Mac app for the links, problems and ideas you save and then forget. Share some
 
 - macOS 26 or later (so far run only on macOS 27)
 - Apple's Command Line Tools with Swift 6.2 or later: `xcode-select --install`. Xcode is not needed.
-- [Claude Code](https://code.claude.com/docs/en/setup), signed in. Sorting and Briefs run on your own Claude plan and count toward its limits.
+- [Claude Code](https://code.claude.com/docs/en/setup), signed in. Sorting, Briefs, Today's lines and chat run on your own Claude plan and count toward its limits.
 
 ## Install
 
@@ -61,7 +68,7 @@ claude plugin marketplace add ./
 claude plugin install sift@sift
 ```
 
-Start a new Claude Code session and ask in plain words, such as "save this to Sift" or "what did I save about SwiftUI". `/sift:triage` and `/sift:brief` do the two regular jobs.
+Start a new Claude Code session and ask in plain words, such as "save this to Sift", "what did I save about SwiftUI", "what's on today" or "it works, mark it done". `/sift:triage` and `/sift:brief` do the two regular jobs.
 
 ## Your library
 
@@ -70,6 +77,8 @@ Everything is plain markdown in `~/Sift`, kept in its own local git repository.
 | | |
 |---|---|
 | `items/` | one file per saved thing |
+| `intents/` | your Intents: name, icon, colour, what goes there, what Claude does when you start one |
+| `chats/` | your conversations with Claude |
 | `briefs/`, `stories/` | what Claude wrote from them |
 | `recipes/` | how each Brief is made |
 | `settings.json` | account, models, your profile |
@@ -82,15 +91,17 @@ Quit Sift, then delete `/Applications/Sift.app`. Remove the plugin with `claude 
 
 ## Development
 
-Start with [CLAUDE.md](CLAUDE.md). Terms are in [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr](docs/adr). To try the app on sample content instead of your own library, quit Sift, then run:
+Start with [CLAUDE.md](CLAUDE.md). Terms are in [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr](docs/adr). To try a build on sample content beside your own Sift, build the dev app and open it on a sample library (it brings a stub `claude`, so it spends no tokens):
 
 ```bash
-python3 scripts/seed-testlib.py /tmp/sift-sample
+scripts/package.sh debug --dev && python3 scripts/seed-testlib.py /tmp/sift-sample
 ```
 
 ```bash
-open --env SIFT_LIBRARY=/tmp/sift-sample /Applications/Sift.app
+open -n --env SIFT_LIBRARY=/tmp/sift-sample "dist/Sift Dev.app"
 ```
+
+A library made by an older Sift moves to Intent files the first time a new build opens it, with a git commit before and after.
 
 ## License
 

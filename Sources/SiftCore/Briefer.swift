@@ -92,14 +92,14 @@ public final class Briefer: @unchecked Sendable {
         let prompt: String, title: String
         if kind == Brief.project {
             guard let item else { return .failure(.failed("No build Item given")) }
-            prompt = BriefPrompt.project(item, all: all, settings: settings)
+            prompt = BriefPrompt.project(item, all: all, news: Set(SortPrompt.news(lib.loadIntents())), settings: settings)
             title = "Project brief: \(item.title)"
         } else {
             guard let recipe = lib.loadRecipes().first(where: { $0.id == kind }) else { return .failure(.failed("This Brief was deleted")) }
             let pool = recipe.pool(all)
             guard !pool.isEmpty else {
                 let span = recipe.days == nil ? "" : " in the \(Recipe.daysPhrase(recipe.days))"
-                return .failure(.failed("Nothing saved in \(recipe.fromPhrase)\(span)."))
+                return .failure(.failed("Nothing saved in \(recipe.fromPhrase(lib.loadIntents()))\(span)."))
             }
             prompt = BriefPrompt.recipe(recipe, pool: pool, settings: settings)
             title = recipe.name
@@ -116,7 +116,7 @@ public final class Briefer: @unchecked Sendable {
             let day = Library.dayFormatter.string(from: Date())
             let suffix = item.map { "-\(Library.slug($0.title, max: 30))" } ?? ""
             return .success(Brief(id: "\(kind)-\(day)\(suffix)", kind: kind, title: title,
-                                  lede: Writer.clean(obj["lede"] as? String ?? "", name: settings.name), sections: secs))
+                                  lede: Writer.clean(obj["lede"] as? String ?? "", name: settings.name), sections: secs, item: item?.id))
         }
     }
 }
@@ -135,7 +135,7 @@ enum BriefPrompt {
 
     static func list(_ items: [Item], full: Bool = false) -> String {
         items.map { i in
-            var s = "- id: \(i.id) | \(i.kind.rawValue) | \(i.intent?.rawValue ?? "-") | \(i.title)"
+            var s = "- id: \(i.id) | \(i.kind.rawValue) | \(i.intent ?? "-") | \(i.title)"
             if let u = i.url { s += " | \(u)" }
             if let st = i.story { s += " | story: \(st)" }
             if let p = i.project { s += " | project: \(p.id)" }
@@ -160,15 +160,16 @@ enum BriefPrompt {
         """
     }
 
-    static func project(_ item: Item, all: [Item], settings: SiftSettings) -> String {
-        let pool = all.filter { $0.isOpen && $0.id != item.id && ($0.intent == .try || $0.intent == .reference || $0.kind.isOwn) }
+    static func project(_ item: Item, all: [Item], news: Set<String>, settings: SiftSettings) -> String {
+        // Everything open except news, which expires: tools, references and the user's own Problems and Ideas.
+        let pool = all.filter { $0.isOpen && $0.id != item.id && !news.contains($0.intent ?? "") }
         return about(settings) + """
-        Write a project brief for this build Item. Sections, in order: "Goal" (one paragraph), \
+        Write a project brief for this Item. Sections, in order: "Goal" (one paragraph), \
         "Scope Guard" (the smallest version worth shipping and what to cut), "First steps" (3-5 steps as a \
         markdown list), "Saved things that help" (Items from the pool that apply, with why), "Risks". \
         lede: one sentence.
 
-        Build Item:
+        Item:
         \(list([item], full: true))
 
         Pool:

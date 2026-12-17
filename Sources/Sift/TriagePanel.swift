@@ -3,7 +3,7 @@ import SiftCore
 import SwiftUI
 
 /// Menu bar Triage (PanelCard.dc.html): one card at a time, the AI's guess filled,
-/// keys 1-5 pick an Intent, ↩ accept, ⌫ drop, the next card springs in.
+/// keys 1-9 pick an Intent, ↩ accept, ⌫ drop, the next card springs in.
 /// Two cards peek below the current one (approved 2026-12-15).
 struct TriagePanel: View {
     var inWindow = false
@@ -24,6 +24,9 @@ struct TriagePanel: View {
             if let current = queue.first {
                 stack(current, next: Array(queue.dropFirst().prefix(2)))
                 IntentRow(item: current) { pick($0, current) }
+            } else if !inWindow, !model.picks.filter({ !model.isFinishedToday($0) }).isEmpty {
+                // Triage is clear: the day's picks instead (CONTRACT §3). Start opens the window.
+                PanelPicks()
             } else {
                 allSorted
             }
@@ -37,14 +40,17 @@ struct TriagePanel: View {
                 .buttonStyle(.plain)
                 .help(model.sorterNeedsSettings ? "Open Settings" : "Retry sorting now")
             }
-            footer
+            // The keys are Triage's: not under the day's picks.
+            // The keys are Triage's: only while something waits.
+            if !queue.isEmpty { footer }
         }
         .padding(16)
         .frame(width: 360)
         .background {
             if inWindow {
-                // Solid content: the same panel shape on a grey well, so the white card reads.
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.well)
+                // Solid content: the panel on the list colour with an edge, so the card (well-coloured in dark) reads.
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.list)
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             } else {
                 Color.clear.siftGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous),
                                       reduceTransparency: reduceTransparency, frosted: true, wash: 0.7)
@@ -63,7 +69,8 @@ struct TriagePanel: View {
 
     private func header(_ queue: [Item]) -> some View {
         HStack(spacing: 8) {
-            Text("Triage")
+            Text(queue.isEmpty && !inWindow && !model.picks.filter({ !model.isFinishedToday($0) }).isEmpty
+                 ? model.today.title(items: model.items) : "Triage")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Palette.label)
             if !queue.isEmpty {
@@ -176,7 +183,7 @@ struct TriagePanel: View {
         passDone = 0
     }
 
-    private func pick(_ intent: Intent, _ item: Item) {
+    private func pick(_ intent: String?, _ item: Item) {
         dropping = false
         advance { model.accept(item, as: intent) }
     }
@@ -193,8 +200,8 @@ struct TriagePanel: View {
             CaptureController.shared.show(); return .handled
         }
         guard let current else { return .ignored }
-        if let n = Int(press.characters), (1...5).contains(n) {
-            pick(Intent.allCases[n - 1], current); return .handled
+        if let n = Int(press.characters), (1...9).contains(n), n <= model.intents.count {
+            pick(model.intents[n - 1].id, current); return .handled
         }
         // ⌫ arrives as DEL (0x7F) on macOS; match the raw character as well as the key.
         if press.key == .delete || press.key == .deleteForward || press.characters == "\u{7F}" || press.characters == "\u{08}" {
@@ -204,7 +211,7 @@ struct TriagePanel: View {
         }
         switch press.key {
         case .return:
-            pick(current.intent ?? .reference, current); return .handled
+            pick(nil, current); return .handled
         case .delete, .deleteForward:
             dropping = true
             advance { model.drop(current) }
@@ -228,6 +235,39 @@ struct TriagePanel: View {
     private func openMain() {
         StatusItemController.shared.close()
         WindowOpener.main()
+    }
+}
+
+/// The day's open picks in the menu bar panel: tile, next step, minutes, Start (which opens the Item in the window).
+struct PanelPicks: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(model.picks.filter { !model.isFinishedToday($0) }) { i in
+                HStack(spacing: 12) {
+                    IntentTile(intent: model.intent(i.intent), size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(i.step.isEmpty ? i.title : i.step)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.label)
+                            .lineLimit(2)
+                        if let m = i.minutes { Text(IntentPageRow.minutes(m)).font(.system(size: 12)).foregroundStyle(Palette.secondary) }
+                    }
+                    Spacer(minLength: 4)
+                    QuietButton(i.started == nil ? "Start" : "Continue") {
+                        StatusItemController.shared.close()
+                        model.startItem(i)
+                        model.reveal(i.id)
+                        WindowOpener.main()
+                    }
+                }
+                .padding(12)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -270,14 +310,17 @@ struct TriageCard: View {
     }
 }
 
+/// Every Intent, 5 to a row in the user's order (CONTRACT §7): tile glyph, name, key 1-9. Sift's guess is filled.
 struct IntentRow: View {
     let item: Item
-    var onPick: (Intent) -> Void
+    var onPick: (String) -> Void
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Intent.allCases) { intent in
-                IntentButton(intent: intent, guessed: intent == item.intent) { onPick(intent) }
+        let known = model.intentIDs.contains(item.intent ?? "")
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+            ForEach(Array(model.intents.enumerated()), id: \.element.id) { n, intent in
+                IntentButton(intent: intent, key: n < 9 ? n + 1 : nil, guessed: known && intent.id == item.intent) { onPick(intent.id) }
             }
         }
     }
@@ -285,21 +328,28 @@ struct IntentRow: View {
 
 struct IntentButton: View {
     let intent: Intent
+    let key: Int?
     let guessed: Bool
     var action: () -> Void
     @LocalState private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let ink = Palette.smallInk(on: intent.color)
         Button(action: action) {
-            VStack(spacing: 4) {
-                Text(intent.shortTitle).font(.system(size: 13, weight: .semibold))
-                Text("\(intent.key)").font(.system(size: 11, weight: .medium)).opacity(0.7)
+            VStack(spacing: 3) {
+                IntentGlyph(icon: intent.icon, size: 15, weight: .semibold)
+                    .foregroundStyle(guessed ? ink : Palette.tint(intent.color))
+                    .frame(height: 18)
+                Text(intent.name).font(.system(size: 11, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
+                Text(key.map(String.init) ?? " ").font(.system(size: 10, weight: .medium)).opacity(guessed ? 0.9 : 0.65)
             }
-            .foregroundStyle(guessed ? Color.white : Palette.label)
+            .foregroundStyle(guessed ? ink : Palette.label)
+            .padding(.horizontal, 3)
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background(guessed ? AnyShapeStyle(Palette.tint(intent)) : AnyShapeStyle(Palette.card.opacity(0.75)),
+            .frame(height: 60)
+            .background(guessed ? AnyShapeStyle(Palette.tint(intent.color)) : AnyShapeStyle(Palette.card.opacity(0.75)),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline.opacity(0.8), lineWidth: 0.5))
             .contentShape(RoundedRectangle(cornerRadius: 14))
@@ -308,7 +358,8 @@ struct IntentButton: View {
         .scaleEffect(hovering && !reduceMotion ? 1.05 : 1)
         .animation(reduceMotion ? nil : .bouncy(duration: 0.25), value: hovering)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(intent.title), key \(intent.key)\(guessed ? ", Sift's guess" : "")")
+        .help(intent.name)
+        .accessibilityLabel("\(intent.name)\(key.map { ", key \($0)" } ?? "")\(guessed ? ", Sift's guess" : "")")
     }
 }
 

@@ -95,6 +95,8 @@ struct SettingsView: View {
                     jobRow("Briefs", "brief")
                     divider
                     jobRow("Ask Claude (⌘↩)", "write")
+                    divider
+                    jobRow("Chat", "chat")
                 }
                 heading("About you")
                 group {

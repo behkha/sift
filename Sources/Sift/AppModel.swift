@@ -16,6 +16,26 @@ final class AppModel {
     var briefs: [Brief] = []
     /// What each Brief is made of, in sidebar order. The first one fills Today.
     var recipes: [Recipe] = []
+    /// The user's Intents in their order (`intents/*.md`).
+    var intents: [Intent] = []
+    /// The New or Edit Intent sheet.
+    var makingIntent: IntentDraft?
+    /// Today's picks, kept for the day.
+    var today = Today()
+    /// The library has been read once: until then Today must not choose (it would drop the day's picks).
+    var loaded = false
+    /// Bumped by ⌘K: the composer on the page takes the keyboard.
+    var composerFocus = 0
+    /// The project brief opened from an Item, and that Item (the way back); nil shows the newest brief.
+    var openedBrief: (brief: String, item: String)?
+    /// The Item just marked Done whose "What came of it?" field takes the caret.
+    var askingOutcome: String?
+    /// ⌘K arrived before the page's composer appeared.
+    var composerFocusPending = false
+    /// The library conversation shown over the page, when one is open.
+    var libraryChat: ChatKey?
+    /// An Item waiting for a folder before it opens in Claude Code: its page asks with the Project popover.
+    var claudeCodeWaiting: String?
     /// The New or Edit Brief sheet.
     var editing: RecipeDraft?
     /// The last deletion, while it can be undone from the window.
@@ -42,6 +62,7 @@ final class AppModel {
     func start() {
         library.prepare()
         settings = library.loadSettings()
+        today = Today.load(in: library)
         applyAppearance()
         reload()
         watch()
@@ -54,9 +75,13 @@ final class AppModel {
             Task { @MainActor in AppModel.shared.briefFailures[kind] = failure }
         }
         Briefer.shared.writeDue()
+        Sorter.shared.fillSteps()
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
+            // A new day: new picks, even when no file changed overnight.
+            Task { @MainActor in AppModel.shared.refreshToday() }
             Sorter.shared.maintain()
             Briefer.shared.writeDue()
+            Sorter.shared.fillSteps()
         }
     }
 
@@ -95,7 +120,8 @@ final class AppModel {
         Task.detached(priority: .userInitiated) {
             let loaded = lib.loadAll().sorted { $0.created > $1.created }
             let b = lib.loadBriefs()
-            let r = lib.loadRecipes()
+            let n = lib.loadIntents()
+            let r = lib.loadRecipes(intents: n)
             let s = lib.loadSettings()
             await MainActor.run {
                 let m = AppModel.shared
@@ -103,8 +129,11 @@ final class AppModel {
                     // Items added outside the app (Claude Code, scripts) get sorted too.
                     if loaded.contains(where: { $0.status == .new }) { Sorter.shared.schedule() }
                     m.items = loaded
-                    StatusItemController.shared.update(count: loaded.filter { $0.status == .triage }.count)
                 }
+                if n != m.intents { m.intents = n }
+                m.loaded = true
+                StatusItemController.shared.update(count: m.triage.count)
+                m.refreshToday()
                 if b != m.briefs { m.briefs = b }
                 if r != m.recipes { m.recipes = r }
                 if s != m.settings { m.settings = s }
@@ -119,9 +148,19 @@ final class AppModel {
 
     func item(_ id: String) -> Item? { items.first { $0.id == id } }
 
+    /// The ids of the Intents that have a file.
+    var intentIDs: Set<String> { Set(intents.map(\.id)) }
+
+    func intent(_ id: String?) -> Intent? { intents.named(id) }
+
     /// Shows one Item in the list that holds it (`sift://open?item=<id>`, see `Item.home`); Today when no list does.
     func reveal(_ id: String) {
-        guard let item = library.load(id), let s = item.home.flatMap(Section.init(name:)) else { section = .today; return }
+        libraryChat = nil
+        openedBrief = nil
+        guard let item = library.load(id) else { section = .today; return }
+        // A finished Item opens on the Done page when it is listed there.
+        let home = item.status == .done && doneItems.contains(where: { $0.id == id }) ? "done" : item.home(in: intentIDs)
+        guard let s = home.flatMap({ section(named: $0) }) else { section = .today; return }
         selection[s] = id
         section = s
     }
@@ -130,7 +169,10 @@ final class AppModel {
 
     /// A list or Brief by its `sift://open?section=` name.
     func section(named name: String) -> Section? {
-        Section(name: name) ?? (name == Brief.project || library.loadRecipes().contains { $0.id == name } ? .brief(name) : nil)
+        if let s = Section(name: name) { return s }
+        let id = Frontmatter.intentID(name)
+        if intents.contains(where: { $0.id == id }) || library.loadIntents().contains(where: { $0.id == id }) { return .intent(id) }
+        return name == Brief.project || library.loadRecipes().contains { $0.id == name } ? .brief(name) : nil
     }
 
     func latest(_ kind: String) -> Brief? { briefs.first { $0.kind == kind } }
@@ -168,6 +210,10 @@ final class AppModel {
     }
 
     func saveSettings(_ s: SiftSettings) {
+        // A conversation's process runs as one account and model: the next message starts a new one.
+        if s.claudeConfigDir != settings.claudeConfigDir || s.job("chat") != settings.job("chat") || s.claudePath != settings.claudePath {
+            ChatHub.shared.restartAll()
+        }
         settings = s
         library.saveSettings(s)
         library.commit("SiftSettings")
@@ -178,7 +224,8 @@ final class AppModel {
     private func watch() {
         var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                        retain: nil, release: nil, copyDescription: nil)
-        let paths = [library.items.path, library.briefs.path, library.recipes.path, library.settingsURL.path] as CFArray
+        let paths = [library.items.path, library.briefs.path, library.recipes.path, library.intentsDir.path, library.chats.path,
+                     library.settingsURL.path] as CFArray
         stream = FSEventStreamCreate(nil, { _, info, _, _, _, _ in
             guard let info else { return }
             let model = Unmanaged<AppModel>.fromOpaque(info).takeUnretainedValue()
@@ -196,15 +243,22 @@ final class AppModel {
 
 extension AppModel {
     /// Items waiting in Triage, oldest first.
-    var triage: [Item] { library.triage(in: items) }
+    var triage: [Item] { library.triage(in: items, intents: intents) }
 
     /// Confirms (or changes) the Intent. Also "keep" for a keep-or-drop Item.
-    func accept(_ item: Item, as intent: Intent? = nil) { mirror(library.accept(item, as: intent)) }
+    func accept(_ item: Item, as intent: String? = nil) {
+        // An Intent with no file is not a choice: keep the guess only when it is real.
+        let to = intent ?? (intentIDs.contains(item.intent ?? "") ? item.intent : item.alt.flatMap { intentIDs.contains($0) ? $0 : nil })
+            ?? intents.first?.id
+        mirror(library.accept(item, as: to))
+    }
 
     /// Drops an Item. The file stays with status dropped; git keeps history.
     func drop(_ item: Item) { mirror(library.drop(item)) }
 
-    func markDone(_ item: Item) { mirror(library.markDone(item)) }
+    func markDone(_ item: Item, outcome: String? = nil) { mirror(library.markDone(item, outcome: outcome)) }
+
+    func start(_ item: Item) { mirror(library.start(item)) }
 
     func edit(_ item: Item, _ change: ItemEdit) { mirror(library.edit(item, change)) }
 
@@ -219,6 +273,8 @@ struct UndoNote: Identifiable {
     let message: String
     /// Deletions this one Undo takes back.
     var count = 1
+    /// A deletion, which a following deletion may join.
+    var chains = true
     let undo: @MainActor () -> Void
 }
 
@@ -274,11 +330,12 @@ extension AppModel {
         return removed
     }
 
-    private func offerUndo(_ message: String, _ action: @escaping @MainActor () -> Void) {
-        var note = UndoNote(message: message, undo: action)
+    /// `chain`: a deletion while another deletion's Undo still shows joins it ("Deleted 2"); other actions stand alone.
+    func offerUndo(_ message: String, chain: Bool = true, _ action: @escaping @MainActor () -> Void) {
+        var note = UndoNote(message: message, chains: chain, undo: action)
         // Deleting again while Undo still shows: one Undo brings all of them back.
-        if let last = undo {
-            note = UndoNote(message: "Deleted \(last.count + 1)", count: last.count + 1) { last.undo(); action() }
+        if chain, let last = undo, last.chains {
+            note = UndoNote(message: "Deleted \(last.count + 1)", count: last.count + 1, chains: true) { last.undo(); action() }
         }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(Motion.snappy(reduce)) { undo = note }

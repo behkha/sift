@@ -4,31 +4,17 @@ import SwiftUI
 
 /// What the sidebar can show.
 enum Section: Hashable {
-    case today, triage, intent(Intent), problems, ideas, brief(String), settings
+    /// An Intent by its id; `brief` by its Recipe id.
+    case today, triage, done, intent(String), brief(String), settings
 
+    /// The app's own pages. Intents and Briefs are looked up in `AppModel.section(named:)`.
     init?(name: String) {
         switch name {
         case "today": self = .today
         case "triage": self = .triage
-        case "problems": self = .problems
-        case "ideas": self = .ideas
+        case "done": self = .done
         case "settings": self = .settings
-        default:
-            if let i = Intent(loose: name) { self = .intent(i) }
-            else { return nil }
-        }
-    }
-
-    /// Empty for a Brief, whose name is its Recipe's.
-    var title: String {
-        switch self {
-        case .today: "Today"
-        case .triage: "Triage"
-        case .intent(let i): i.title
-        case .problems: "Problems"
-        case .ideas: "Ideas"
-        case .brief: ""
-        case .settings: "Settings"
+        default: return nil
         }
     }
 }
@@ -41,7 +27,13 @@ struct MainWindow: View {
         @Bindable var model = model
         let section = model.section
         NavigationSplitView {
-            Sidebar(section: $model.section)
+            // Choosing an Intent in the sidebar shows its page, not the Item last open in it.
+            Sidebar(section: Binding(get: { model.section }, set: { s in
+                if let s, s == .done || { if case .intent = s { true } else { false } }() { model.selection[s] = nil }
+                model.libraryChat = nil
+                model.openedBrief = nil
+                model.section = s
+            }))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 280)
         } detail: {
             Group {
@@ -52,29 +44,44 @@ struct MainWindow: View {
                     // The same one-card Triage as the menu bar, centred in the window.
                     TriagePanel(inWindow: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .done:
+                    DoneSection(selected: Binding(get: { model.selection[.done] }, set: { model.selection[.done] = $0 }))
                 case .brief(let kind):
                     BriefView(kind: kind).id(kind)
                 case .settings:
                     SettingsView()
-                case let s:
-                    SortedView(section: s, selected: Binding(
-                        get: { model.selection[s] }, set: { model.selection[s] = $0 }))
+                case .intent(let id):
+                    IntentSection(id: id, selected: Binding(
+                        get: { model.selection[.intent(id)] }, set: { model.selection[.intent(id)] = $0 }))
                 }
+            }
+            // Under an open library conversation the page is out of reach: ⌘K must not focus its hidden field.
+            .disabled(model.libraryChat != nil)
+            .accessibilityHidden(model.libraryChat != nil)
+            .overlay {
+                if let key = model.libraryChat { LibraryChatPage(key: key).transition(.opacity) }
             }
             .background(Palette.content)
             .ignoresSafeArea(.container, edges: .top)
-            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 22) }
+            // Above the composer dock and its chips.
+            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 150) }
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .frame(minWidth: 1000, minHeight: 620)
         .sheet(item: $model.editing) { RecipeEditor(draft: $0).environment(model) }
+        .overlay {
+            if let d = model.makingIntent {
+                IntentMaker(draft: d).id(d.id).transition(.opacity)
+            }
+        }
         .preferredColorScheme(model.settings.appearance.colorScheme)
         .background {
             // ⌘T opens Triage, ⌘N opens Capture, from anywhere in the window.
             Button("") { model.section = .triage }.keyboardShortcut("t", modifiers: .command).hidden()
             Button("") { CaptureController.shared.show() }.keyboardShortcut("n", modifiers: .command).hidden()
+            Button("") { model.focusComposer() }.keyboardShortcut("k", modifiers: .command).hidden()
         }
     }
 }
@@ -84,29 +91,21 @@ struct Sidebar: View {
     @Binding var section: Section?
 
     var body: some View {
+        // The list ends above Settings and the keys, so a long sidebar scrolls instead of running under them.
+        VStack(spacing: 0) {
         List(selection: $section) {
             row(.today, symbol: "calendar", tint: Palette.problem)
             row(.triage, symbol: "tray", tint: Palette.accent, count: model.triage.count, strong: true)
-            SwiftUI.Section("Intents") {
-                ForEach(Intent.allCases) { i in
-                    row(.intent(i), symbol: i.symbol, tint: Palette.tint(i), count: model.open(i).count)
+            row(.done, symbol: "checkmark.circle", tint: Palette.green)
+            SwiftUI.Section {
+                header("Intents", add: "New Intent") { model.newIntent() }
+                ForEach(model.intents) { i in
+                    intentRow(i)
                 }
-            }
-            SwiftUI.Section("Yours") {
-                row(.problems, symbol: "exclamationmark.circle", tint: Palette.problem, count: model.own(.problem).count)
-                row(.ideas, symbol: "lightbulb", tint: Palette.idea, count: model.own(.idea).count)
+                .onMove { model.moveIntents(from: $0, to: $1) }
             }
             SwiftUI.Section {
-                // A row, not a section header: a header is one button that folds the list, + included.
-                HStack {
-                    Text("Briefs").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button { model.newRecipe() } label: { Image(systemName: "plus").frame(width: 22, height: 18).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
-                        .help("New Brief")
-                        .accessibilityLabel("New Brief")
-                }
-                .selectionDisabled()
+                header("Briefs", add: "New Brief") { model.newRecipe() }
                 ForEach(model.recipes) { r in
                     row(.brief(r.id), title: r.name, symbol: "sparkle", tint: Palette.brief)
                         .contextMenu {
@@ -126,7 +125,47 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { settingsRow; ShortcutKey() } }
+        settingsRow
+        ShortcutKey()
+        }
+    }
+
+    /// A row, not a section header: a header is one button that folds the list, + included.
+    private func header(_ title: String, add: String, _ action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: action) { Image(systemName: "plus").frame(width: 22, height: 18).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help(add)
+                .accessibilityLabel(add)
+        }
+        .selectionDisabled()
+    }
+
+    /// An Intent: its coloured tile, name and open count (SideList.dc.html).
+    private func intentRow(_ i: Intent) -> some View {
+        let n = model.intents.firstIndex { $0.id == i.id } ?? 0
+        let count = model.open(i.id).count
+        return Label {
+            HStack {
+                Text(i.name).lineLimit(1)
+                Spacer()
+                if count > 0 { Text("\(count)").font(.system(size: 12)).foregroundStyle(section == .intent(i.id) ? Palette.body : Palette.secondary).monospacedDigit() }
+            }
+        } icon: {
+            IntentTile(intent: i, size: 20)
+        }
+        .tag(Section.intent(i.id))
+        .accessibilityLabel(count > 0 ? "\(i.name), \(count)" : i.name)
+        .contextMenu {
+            Button("Edit…") { model.editIntent(i) }
+            Divider()
+            Button("Move Up") { model.moveIntents(from: [n], to: n - 1) }.disabled(n == 0)
+            Button("Move Down") { model.moveIntents(from: [n], to: n + 2) }.disabled(n == model.intents.count - 1)
+            Divider()
+            Button("Delete") { model.delete(i) }.disabled(model.intents.count < 2)
+        }
     }
 
     private var settingsRow: some View {
@@ -153,20 +192,30 @@ struct Sidebar: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    private static func title(_ s: Section) -> String {
+        switch s {
+        case .today: "Today"
+        case .triage: "Triage"
+        case .done: "Done"
+        case .settings: "Settings"
+        default: ""
+        }
+    }
+
     private func row(_ s: Section, title: String? = nil, symbol: String, tint: Color, count: Int? = nil, strong: Bool = false) -> some View {
         Label {
             HStack {
-                Text(title ?? s.title).lineLimit(1)
+                Text(title ?? Self.title(s)).lineLimit(1)
                 Spacer()
                 if let count, count > 0 {
                     Text("\(count)")
                         .font(.system(size: 12, weight: strong ? .semibold : .regular))
-                        .foregroundStyle(strong ? Palette.accent : Palette.secondary)
+                        .foregroundStyle(strong ? Palette.accent : section == s ? Palette.body : Palette.secondary)
                         .monospacedDigit()
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(tint)
+            IntentGlyph(icon: symbol).foregroundStyle(tint)
         }
         .tag(s)
     }
@@ -199,7 +248,7 @@ struct UndoBar: View {
 
 /// The ways in, pinned under the sidebar so they are never forgotten (Shortcuts.dc.html, option A).
 struct ShortcutKey: View {
-    private let keys = [("⌥Space", "Capture, any app"), ("⌘N", "Capture"), ("⌘T", "Triage")]
+    private let keys = [("⌥Space", "Capture, any app"), ("⌘K", "Ask or find"), ("⌘T", "Triage")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -228,22 +277,15 @@ struct ShortcutKey: View {
 }
 
 extension AppModel {
-    /// Open Items of one Intent (sorted, not in Triage), newest first.
-    func open(_ intent: Intent) -> [Item] {
-        items.filter { $0.status == .sorted && $0.intent == intent }
-    }
-
-    /// Open Problems or Ideas.
-    func own(_ kind: Kind) -> [Item] {
-        items.filter { $0.kind == kind && ($0.status == .sorted || $0.status == .new || $0.status == .triage) }
+    /// Open Items of one Intent, newest first: sorted, and new ones the user put there (a Problem or Idea just captured).
+    func open(_ intent: String) -> [Item] {
+        items.filter { $0.intent == intent && ($0.status == .sorted || $0.status == .new) }
     }
 
     func items(for section: Section) -> [Item] {
         switch section {
         case .triage: triage
         case .intent(let i): open(i)
-        case .problems: own(.problem)
-        case .ideas: own(.idea)
         default: []
         }
     }

@@ -140,13 +140,14 @@ public final class Sorter: @unchecked Sendable {
         defer { running = false }
         let batch = Array(fresh.sorted { $0.created < $1.created }.prefix(12))
         let settings = lib.loadSettings()
+        let intents = lib.loadIntents()
         let context = lib.loadAll().filter { $0.kind.isOwn && $0.isOpen && $0.status != .new }
         let stories = lib.loadStories().filter { Date().timeIntervalSince($0.created) < 14 * 86400 }
             .sorted { $0.created > $1.created }
-        switch Claude.run(prompt: SortPrompt.make(batch, own: context, stories: stories, settings: settings), schema: SortPrompt.schema,
-                          job: settings.job("sort"), settings: settings, cwd: lib.root) {
+        switch Claude.run(prompt: SortPrompt.make(batch, own: context, stories: stories, intents: intents, settings: settings),
+                          schema: SortPrompt.schema(intents), job: settings.job("sort"), settings: settings, cwd: lib.root) {
         case .success(let obj):
-            apply(obj, to: batch, settings: settings)
+            apply(obj, to: batch, intents: intents, settings: settings)
             setState { $0.lastRun = Date(); $0.lastError = nil }
             let skipped = batch.filter { lib.load($0.id)?.status == .new }
             if fresh.count > batch.count { schedule(after: 2) }
@@ -171,10 +172,11 @@ public final class Sorter: @unchecked Sendable {
         DispatchQueue.main.async { cb?() }
     }
 
-    func apply(_ obj: [String: Any], to batch: [Item], settings: SiftSettings) {
+    func apply(_ obj: [String: Any], to batch: [Item], intents: [Intent], settings: SiftSettings) {
         let answers = (obj["items"] as? [[String: Any]]) ?? []
+        let known = Set(intents.map(\.id))
+        let news = Set(SortPrompt.news(intents))
         var stories = lib.loadStories()
-        var sortedCount = 0, triaged = 0
         for a in answers {
             guard let id = a["id"] as? String, batch.contains(where: { $0.id == id }),
                   // Deleted while Claude was sorting: leave it deleted.
@@ -182,21 +184,25 @@ public final class Sorter: @unchecked Sendable {
             // Never replace the user's own words.
             if let t = a["title"] as? String, !t.isEmpty, item.source != .you { item.title = Writer.clean(t, name: settings.name) }
             if let k = (a["kind"] as? String).flatMap(Kind.init(rawValue:)), !item.kind.isOwn { item.kind = k }
-            // An Intent the user chose before sorting (confidence 1) wins over the sorter's guess.
-            let chosen = item.confidence == 1 ? item.intent : nil
-            let intent = chosen ?? (a["intent"] as? String).flatMap(Intent.init(loose:)) ?? .reference
+            // An Intent the user chose (confidence 1: picked before sorting, or captured as a Problem or Idea) wins over
+            // the sorter's guess, unless that Intent was deleted meanwhile.
+            let chosen = item.confidence == 1 ? item.intent.flatMap { known.contains($0) ? $0 : nil } : nil
+            let guess = (a["intent"] as? String).map(Frontmatter.intentID).flatMap { known.contains($0) ? $0 : nil }
+            let intent = chosen ?? guess ?? intents.last?.id ?? "reference"
             item.intent = intent
-            item.confidence = chosen != nil ? 1 : a["confidence"] as? Double
-            item.alt = (a["alt"] as? String).flatMap(Intent.init(loose:))
+            // 1 means the user chose: a guess stays below it.
+            item.confidence = chosen != nil ? 1 : (guess == nil ? 0 : (a["confidence"] as? Double).map { min($0, 0.99) })
+            item.alt = (a["alt"] as? String).map(Frontmatter.intentID).flatMap { known.contains($0) && $0 != intent ? $0 : nil }
             // A why written at capture (⌘↩) is the user's choice: keep it.
             if item.source != .you || item.why.isEmpty { item.why = Writer.clean(a["why"] as? String ?? "", name: settings.name) }
             item.summary = Writer.clean(a["summary"] as? String ?? "", name: settings.name)
             item.next = Writer.clean(a["next"] as? String ?? "", name: settings.name)
+            applyStep(a, to: &item, settings: settings)
             item.command = (a["command"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            item.scopeGuard = (a["scope_guard"] as? String).map { Writer.clean($0, name: settings.name) }.flatMap { $0.isEmpty || intent != .build ? nil : $0 }
+            item.scopeGuard = (a["scope_guard"] as? String).map { Writer.clean($0, name: settings.name) }.flatMap { $0.isEmpty ? nil : $0 }
             item.tags = (a["tags"] as? [String]) ?? []
             item.related = ((a["related"] as? [String]) ?? []).filter { lib.load($0) != nil }
-            if intent == .know, let st = (a["story"] as? String)?.trimmingCharacters(in: .whitespaces), !st.isEmpty {
+            if news.contains(intent), let st = (a["story"] as? String)?.trimmingCharacters(in: .whitespaces), !st.isEmpty {
                 // Duplicate news merges into one Story.
                 item.story = lib.story(titled: st, existing: stories)
                 if !stories.contains(where: { $0.id == item.story }) {
@@ -206,38 +212,78 @@ public final class Sorter: @unchecked Sendable {
             item.sorted = Date()
             if (item.confidence ?? 0) < settings.triageBelow {
                 item.status = .triage
-                let alt = item.alt.map { ", maybe \($0.title)" } ?? ""
-                item.unsure = "Sift thinks \(intent.title)\(alt)."
-                triaged += 1
+                let alt = item.alt.map { ", maybe \(intents.title($0))" } ?? ""
+                item.unsure = "Sift thinks \(intents.title(intent))\(alt)."
             } else {
                 item.status = .sorted
                 item.unsure = nil
-                sortedCount += 1
             }
-            lib.save(item, message: "Sort \(item.id) → \(intent.rawValue)\(item.status == .triage ? " (triage)" : "")")
+            lib.save(item, message: "Sort \(item.id) → \(intent)\(item.status == .triage ? " (triage)" : "")")
         }
-        _ = (sortedCount, triaged)
+    }
+
+    /// `do` and `minutes` from one answer, cleaned: a title of at most 8 words, minutes from the fixed steps.
+    func applyStep(_ a: [String: Any], to item: inout Item, settings: SiftSettings) {
+        let words = Writer.clean(a["do"] as? String ?? "", name: settings.name).split(whereSeparator: { $0.isWhitespace })
+        item.step = words.prefix(8).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if let m = (a["minutes"] as? Int) ?? (a["minutes"] as? Double).map({ Int($0) }) {
+            item.minutes = Self.minuteSteps.min { abs($0 - m) < abs($1 - m) }
+        }
+    }
+
+    public static let minuteSteps = [5, 10, 15, 30, 45, 60, 120]
+
+    // MARK: Next steps for Items sorted before `do` existed
+
+    private var filling = false
+
+    /// One background batch: sorted Items in an Intent with a Start text that have no `do` get `do` and `minutes`,
+    /// nothing else. Runs after launch and hourly; does nothing when every Item has one.
+    public func fillSteps() {
+        queue.async { [self] in
+            guard !filling, state().pausedUntil.map({ $0 < Date() }) ?? true else { return }
+            let startable = Set(lib.loadIntents().filter(\.canStart).map(\.id))
+            let missing = lib.loadAll().filter { $0.status == .sorted && $0.step.isEmpty && startable.contains($0.intent ?? "") }
+            guard !missing.isEmpty else { return }
+            filling = true
+            defer { filling = false }
+            let settings = lib.loadSettings()
+            let batch = Array(missing.sorted { $0.created > $1.created }.prefix(30))
+            guard case .success(let obj) = Claude.run(prompt: SortPrompt.steps(batch, settings: settings), schema: SortPrompt.stepsSchema,
+                                                      job: settings.job("sort"), settings: settings, cwd: lib.root) else { return }
+            for a in (obj["items"] as? [[String: Any]]) ?? [] {
+                guard let id = a["id"] as? String, batch.contains(where: { $0.id == id }),
+                      var item = lib.load(id), item.step.isEmpty else { continue }
+                applyStep(a, to: &item, settings: settings)
+                guard !item.step.isEmpty else { continue }
+                lib.save(item, message: "Next step for \(item.id)")
+            }
+            let cb = onChange
+            DispatchQueue.main.async { cb?() }
+        }
     }
 
     // MARK: Expiry and keep-or-drop
 
-    /// know Items expire after 30 days; read/build Items untouched for 60 days come back to Triage
-    /// as "keep or drop". Nothing is deleted.
+    /// Each Intent says what happens to an Item left alone: an `expire` Intent's Items are Done after its days; an `ask`
+    /// Intent's Items untouched that long come back to Triage as "keep or drop". Nothing is deleted.
     public func maintain(now: Date = Date()) {
-        let s = lib.loadSettings()
+        let intents = lib.loadIntents()
         for var item in lib.loadAll() where item.status == .sorted {
+            guard let intent = intents.named(item.intent) else { continue }
             let since = item.sorted ?? item.created
             let touched = item.touched ?? since
-            if item.intent == .know, now.timeIntervalSince(since) > Double(s.knowExpiryDays) * 86400 {
+            switch intent.left {
+            case .expire(let days) where now.timeIntervalSince(since) > Double(days) * 86400:
                 item.status = .done
                 item.doneAt = now
                 lib.save(item, message: "Expire \(item.id)")
-            } else if item.intent == .read || item.intent == .build,
-                      now.timeIntervalSince(touched) > Double(s.keepOrDropDays) * 86400 {
+            case .ask(let days) where now.timeIntervalSince(touched) > Double(days) * 86400:
                 item.status = .triage
-                item.unsure = "Untouched for \(s.keepOrDropDays) days. Keep or drop?"
+                item.unsure = "Untouched for \(days) days. Keep or drop?"
                 item.touched = now
                 lib.save(item, message: "Keep or drop? \(item.id)")
+            default: break
             }
         }
         setState { $0.lastMaintenance = now }

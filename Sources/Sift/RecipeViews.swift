@@ -5,14 +5,15 @@ import SwiftUI
 struct RecipeSentence: View {
     @Binding var recipe: Recipe
     @LocalState private var choosing = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 7) {
             Text("From")
-            Button { choosing = true } label: { PopLabel(recipe.fromPhrase, tinted: true) }
+            Button { choosing = true } label: { PopLabel(recipe.fromPhrase(model.intents), tinted: true) }
                 .buttonStyle(.plain)
                 .popover(isPresented: $choosing, arrowEdge: .bottom) { feeds }
-                .accessibilityLabel("From \(recipe.fromPhrase)")
+                .accessibilityLabel("From \(recipe.fromPhrase(model.intents))")
             Text(recipe.days == nil ? "saved" : "saved in the")
             Menu {
                 ForEach([1, 7, 14, 30, 90, nil] as [Int?], id: \.self) { d in
@@ -36,10 +37,10 @@ struct RecipeSentence: View {
 
     private var feeds: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Feed.all) { f in
-                let on = recipe.from.contains(f)
-                Toggle(f.title, isOn: Binding(get: { on }, set: { add in
-                    recipe.from = Feed.all.filter { $0 == f ? add : recipe.from.contains($0) }
+            ForEach(model.intents) { f in
+                let on = recipe.from.contains(f.id)
+                Toggle(f.name, isOn: Binding(get: { on }, set: { add in
+                    recipe.from = model.intents.map(\.id).filter { $0 == f.id ? add : recipe.from.contains($0) }
                 }))
                 // A Brief needs something to read.
                 .disabled(on && recipe.from.count == 1)
@@ -133,7 +134,7 @@ struct RecipeEditor: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(t.name.isEmpty ? "Blank" : t.name).font(.system(size: 13, weight: .semibold))
                         if !t.name.isEmpty {
-                            Text(t.fromPhrase).font(.system(size: 12)).opacity(on ? 0.9 : 0.75).lineLimit(1)
+                            Text(t.fromPhrase(model.intents)).font(.system(size: 12)).opacity(on ? 0.9 : 0.75).lineLimit(1)
                         }
                     }
                     .foregroundStyle(on ? Color.white : Palette.label)
@@ -193,7 +194,7 @@ struct SourceChips: View {
             .help(i.title)
             .contextMenu {
                 if i.url != nil { Button("Open Source") { open(i) } }
-                if i.home != nil { Button("Show in Sift") { model.reveal(i.id) } }
+                if i.home(in: model.intentIDs) != nil { Button("Show in Sift") { model.reveal(i.id) } }
             }
             .accessibilityLabel("Source: \(i.title), \(name(i))")
     }

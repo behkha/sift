@@ -67,6 +67,19 @@ def frontmatter(path):
     return meta
 
 
+def expiring_intents():
+    """Ids of the user's Intents whose Items expire (`left: expire <days>`); `know` in a library made before Intent files."""
+    folder = os.path.join(LIB, "intents")
+    if not os.path.isdir(folder):
+        return {"know"}
+    found = set()
+    for name in os.listdir(folder):
+        meta = frontmatter(os.path.join(folder, name)) if name.endswith(".md") else None
+        if meta and str(meta.get("left", "")).startswith("expire"):
+            found.add(name[:-3])
+    return found
+
+
 def repo_profile(cwd):
     """Strong terms (names, dependencies) and stack terms (languages, frameworks, README topics)."""
     try:
@@ -184,6 +197,7 @@ def main():
         return
 
     found = []
+    news = expiring_intents()
     remote = github_remote(root)
     for name in os.listdir(items_dir):
         if not name.endswith(".md"):
@@ -194,7 +208,8 @@ def main():
         if same_project(meta, root, remote):
             found.append((100, name[:-3], meta, {"project"}))
             continue
-        if meta.get("intent") not in ("try", "reference", "build", "read"):
+        # News expires on its own (an Intent with `left: expire`): never worth a session's attention.
+        if meta.get("intent") in news:
             continue
         s, hits = score(meta, strong, stack)
         # "Clearly matching": a name hit, or at least two distinct stack hits.

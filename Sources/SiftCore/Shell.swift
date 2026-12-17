@@ -9,6 +9,8 @@ public struct ShellResult: Sendable {
 public enum Shell {
     /// A child that exits early must not kill the app with SIGPIPE when we write its stdin.
     private static let ignoreSigpipe: Void = { signal(SIGPIPE, SIG_IGN) }()
+    /// Touch before writing to any child's stdin.
+    public static var ignoringSigpipe: Void { ignoreSigpipe }
 
     /// Runs a program with arguments (no shell), optional stdin, in `cwd`, with `env` added.
     /// Apps launched from Finder get a bare PATH, so the user's usual bins are added.

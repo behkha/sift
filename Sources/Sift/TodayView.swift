@@ -1,131 +1,262 @@
 import SiftCore
 import SwiftUI
 
-/// Home (Today.dc.html): the first Brief in the sidebar fills the page; Triage and the next Briefs are on the right.
+/// Today (Main.dc.html, "Three for today"): up to three picks to start, the first as a card with the one filled button,
+/// the rest as rows; finished ones stay until midnight with what came of them. Below, the first Brief as the digest.
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     var go: (Section) -> Void
+    /// The pick whose "What came of it?" field is open after Done.
+    @LocalState private var asking: String?
 
     var body: some View {
+        let picks = model.picks
+        let open = picks.filter { !model.isFinishedToday($0) }
         ScrollView {
-            HStack(alignment: .top, spacing: 48) {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Palette.secondary)
-                        Text("Today")
-                            .font(.system(size: 34, weight: .bold))
-                            .tracking(-0.6)
-                            .foregroundStyle(Palette.label)
-                    }
-                    digest
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                aside
-                    .frame(width: 300)
-                    .padding(.top, 62)
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                    .padding(.bottom, 22)
+                if let first = open.first { card(first) }
+                ForEach(open.dropFirst()) { row($0) }
+                ForEach(picks.filter(model.isFinishedToday)) { finished($0) }
+                digest.padding(.top, 34)
             }
-            .padding(.horizontal, 64)
-            .padding(.top, 56)
-            .padding(.bottom, 40)
+            .frame(width: 700, alignment: .leading)
+            .padding(.top, 48)
+            .padding(.bottom, 120)
+            .frame(maxWidth: .infinity)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .overlay(alignment: .bottom) { LibraryComposer(hint: "Ask, or find something you saved", origin: "Today") }
+        .contextMenu {
+            if !ChatHub.shared.conversation(for: .today).isEmpty {
+                Button("Clear Conversation") { ChatHub.shared.conversation(for: .today).clear() }
+            }
+        }
+        .onAppear { model.refreshToday() }
     }
 
-    // MARK: Left column
+    // MARK: Header
 
-    /// The Brief, or before its first run its Items, one section per Story.
-    private func content(_ r: Recipe) -> (lede: String, sections: [BriefSection]) {
-        if let b = model.latest(r.id), !b.sections.isEmpty { return (b.lede, b.sections) }
-        let pool = r.pool(model.items).filter { $0.status != .done }
-        var groups: [(key: String, items: [Item])] = []
-        for item in pool {
-            let key = item.story ?? item.id
-            if let i = groups.firstIndex(where: { $0.key == key }) { groups[i].items.append(item) }
-            else { groups.append((key, [item])) }
+    private var header: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.secondary)
+                Text(model.today.title(items: model.items))
+                    .font(.system(size: 34, weight: .bold))
+                    .tracking(-0.6)
+                    .foregroundStyle(Palette.label)
+                    .contentTransition(.numericText())
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Text("I have").foregroundStyle(Palette.body)
+                Menu {
+                    ForEach(Today.budgets, id: \.self) { b in
+                        Toggle(Today.budgetTitle(b), isOn: Binding(get: { model.today.budget == b }, set: { _ in model.setBudget(b) }))
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(Today.budgetTitle(model.today.budget)).fontWeight(.semibold)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.label)
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(Palette.label.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("I have \(Today.budgetTitle(model.today.budget))")
+            }
+            .font(.system(size: 14))
         }
-        let secs = groups.sorted { $0.items.count > $1.items.count }.prefix(6).map { g -> BriefSection in
-            let first = g.items[0]
-            return BriefSection(title: g.items.count > 1 ? (storyTitle(g.key) ?? first.title) : first.title,
-                                body: first.summary.isEmpty ? first.why : first.summary, items: g.items.map(\.id))
+    }
+
+    // MARK: Picks
+
+    private func line(_ i: Item) -> String { model.today.lines[i.id] ?? i.why }
+
+    private func title(_ i: Item) -> String { i.step.isEmpty ? i.title : i.step }
+
+    /// The first open pick: Start (the one filled button) and Not today; once started, Continue, Done, Not today.
+    private func card(_ i: Item) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            IntentTile(intent: model.intent(i.intent), size: 44)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    titleButton(i, size: 22, weight: .bold)
+                    Spacer(minLength: 8)
+                    minutes(i)
+                }
+                if !line(i).isEmpty {
+                    Text(line(i))
+                        .font(.serif(16))
+                        .lineSpacing(4)
+                        .foregroundStyle(Palette.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    if i.started == nil {
+                        FilledButton(title: "Start", big: true) { begin(i) }
+                    } else {
+                        FilledButton(title: "Continue", big: true) { begin(i) }
+                        QuietButton("Done", big: true) { done(i) }
+                    }
+                    QuietButton("Not today", big: true) { model.notToday(i) }
+                }
+                .padding(.top, 9)
+            }
         }
-        return (pool.isEmpty ? "" : "\(pool.count) saved", Array(secs))
+        .padding(22)
+        .background(Palette.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
+        .accessibilityElement(children: .contain)
+        .contextMenu { Button("Not today") { model.notToday(i) } }
+    }
+
+    /// The other open picks: tile, title, minutes and a quiet Start.
+    private func row(_ i: Item) -> some View {
+        HStack(spacing: 18) {
+            IntentTile(intent: model.intent(i.intent), size: 28).frame(width: 44)
+            titleButton(i, size: 16, weight: .semibold)
+            Spacer(minLength: 8)
+            minutes(i)
+            QuietButton(i.started == nil ? "Start" : "Continue") { begin(i) }
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 15)
+        .overlay(alignment: .bottom) { Hairline() }
+        .contextMenu {
+            if i.started != nil { Button("Done") { done(i) } }
+            Button("Not today") { model.notToday(i) }
+        }
+    }
+
+    /// Finished today: the check, the title, and what came of it (asked for right after Done).
+    private func finished(_ i: Item) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(Palette.green)
+                .frame(width: 44)
+                .accessibilityLabel("Done")
+            VStack(alignment: .leading, spacing: 1) {
+                Button { open(i) } label: {
+                    Text(title(i)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.secondary).multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+                OutcomeField(item: i, autofocus: asking == i.id) { asking = nil }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 15)
+        .transition(.opacity)
+    }
+
+    private func titleButton(_ i: Item, size: CGFloat, weight: Font.Weight) -> some View {
+        Button { open(i) } label: {
+            Text(title(i))
+                .font(.system(size: size, weight: weight))
+                .tracking(size > 20 ? -0.3 : 0)
+                .foregroundStyle(Palette.label)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.plain)
+        .help(i.title)
+        .accessibilityHint("Opens the Item")
     }
 
     @ViewBuilder
+    private func minutes(_ i: Item) -> some View {
+        if let m = i.minutes {
+            Text(IntentPageRow.minutes(m)).font(.system(size: 13)).foregroundStyle(Palette.secondary).monospacedDigit().fixedSize()
+        }
+    }
+
+    private func open(_ i: Item) { model.reveal(i.id) }
+
+    private func begin(_ i: Item) {
+        model.startItem(i)
+        model.reveal(i.id)
+    }
+
+    private func done(_ i: Item) {
+        withAnimation(Motion.smooth(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
+            model.finish(i)
+            asking = i.id
+        }
+    }
+
+    // MARK: The first Brief
+
+    @ViewBuilder
     private var digest: some View {
-        if let lead = model.recipes.first {
-            let c = content(lead)
-            briefLink(lead, c.lede.isEmpty ? lead.name : "\(lead.name) · \(c.lede)")
-            if c.sections.isEmpty {
-                Text("Nothing here yet.")
-                    .font(.serif(15))
-                    .foregroundStyle(Palette.secondary)
+        if let r = model.recipes.first {
+            let b = model.latest(r.id)
+            Button { go(.brief(r.id)) } label: {
+                Label(r.name, systemImage: "sparkle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.brief)
+                    .contentShape(Rectangle())
             }
-            ForEach(c.sections, id: \.self) { BriefSectionView(section: $0) }
-        } else {
-            Button("New Brief") { model.newRecipe() }.buttonStyle(.glass).controlSize(.large)
-        }
-    }
-
-    private func briefLink(_ r: Recipe, _ title: String) -> some View {
-        Button { go(.brief(r.id)) } label: {
-            Label(title, systemImage: "sparkle")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Palette.brief)
-                .multilineTextAlignment(.leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Right column
-
-    private var aside: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            let count = model.triage.count
-            Button { go(.triage) } label: {
-                HStack {
-                    Text(count == 0 ? "Triage is clear" : "Triage \(count) \(count == 1 ? "item" : "items")")
-                        .font(.system(size: 14, weight: .semibold))
-                    Spacer()
-                    Text("⌘T").font(.system(size: 14, weight: .medium)).opacity(0.85)
+            .buttonStyle(.plain)
+            if let sec = b?.sections.first {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(sec.title)
+                        .font(.serif(20, weight: .semibold))
+                        .foregroundStyle(Palette.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(markdown: sec.body)
+                        .font(.serif(15))
+                        .lineSpacing(4)
+                        .foregroundStyle(Palette.body)
+                        .frame(maxWidth: 600, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
-                .padding(.horizontal, 2)
-                .frame(height: 30)
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .disabled(count == 0)
-
-            ForEach(model.recipes.dropFirst().prefix(3)) { r in
-                let secs = content(r).sections.prefix(3)
-                if !secs.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        briefLink(r, r.name)
-                        ForEach(Array(secs), id: \.self) { sec in
-                            Button { go(.brief(r.id)) } label: {
-                                Text(sec.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(Palette.label)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(.vertical, 7)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+                .padding(.top, 6)
             }
         }
     }
+}
 
-    private func storyTitle(_ id: String) -> String? {
-        model.library.loadStories().first { $0.id == id }?.title
+/// What came of a finished Item: one line, editable in place; ↩ saves, empty is fine (Today and the Done page).
+struct OutcomeField: View {
+    @Environment(AppModel.self) private var model
+    let item: Item
+    var autofocus = false
+    var onCommit: () -> Void = {}
+    @LocalState private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text("What came of it?").foregroundStyle(Palette.secondary))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14))
+            .foregroundStyle(Palette.body)
+            .focused($focused)
+            .onSubmit { commit() }
+            .onChange(of: focused) { if !focused { commit() } }
+            .onAppear {
+                text = item.outcome ?? ""
+                if autofocus { DispatchQueue.main.async { focused = true } }
+            }
+            .onChange(of: item.outcome) { if !focused { text = item.outcome ?? "" } }
+            .accessibilityLabel("What came of it?")
+    }
+
+    private func commit() {
+        model.setOutcome(item, text)
+        focused = false
+        onCommit()
     }
 }

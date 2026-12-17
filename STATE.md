@@ -1,46 +1,28 @@
-# STATE — Personal AI inbox (X posts, articles, repos, own ideas)
+# STATE — Sift, personal AI inbox (native Mac app + Claude Code plugin)
 
-Goal: build Sift, a native Mac app (ADR 0003). Interview done. Terms: GLOSSARY.md. Decisions: docs/adr/.
-## Approved
-- Pains: triage, retrieval, follow-through. Anti-goal: a vault/graph to visit. Sources: X (main), articles, GitHub repos, own Problems/Ideas. No Telegram. No bulk import.
-- 10-30 Items/day. Mac only: no iPhone, no iCloud, no Xcode.
-- Item has Kind + Intent (read/try/build/know/reference); Done per Intent.
-- know expires at 30d; untouched read/build asked "keep or drop" at 60d (git keeps all).
-- AI sorts all; Triage only for unsure Items, daily. Duplicate news merged into Stories.
-- Briefs: project brief, plus one per Recipe the user owns (ADR 0005); in briefs/.
-- Comes back via Claude Code (<=5 matching Items, once/day/repo), Triage, menu bar.
-  Try-install of skills/prompts always asks first.
-- Claude Code access mandatory. Store = plain markdown files (ADR 0002).
-- Zero running cost; only the Claude Code subscription (ADR 0001). Personal first; CC side = plugin; open-source later.
-- AI = plain `claude -p`; model+effort per job (sorting Sonnet 5.5 med, Briefs Opus 5.5 med).
-- R4: Problem Kind, Small Bet Brief, Scope Guard: yes. Full app now (not v0), Apple
-  HIG + Liquid Glass, minimal, Apple-grade motion. Design approval before UI code.
-- Core belief: great ideas combine things and start from small everyday problems.
+Terms: GLOSSARY.md. Decisions: docs/adr/. Research: docs/research/. Library ~/Sift, code ~/Programming/sift.
+## Standing decisions
+- Pains: triage, retrieval, follow-through. Anti-goal: a vault to visit. Mac only, no iCloud, no Xcode (Command Line Tools, ad-hoc signed).
+- Zero running cost: only the Claude Code subscription. Store = markdown files in git. AI = `claude -p`, model and effort per job.
+- AI sorts all; Triage only for unsure Items. Briefs = Recipes the user owns. Running a command always asks first.
+- Claude Code side: MCP server in the app, skills, once-a-day match hook. Design approval before UI code. No unit tests; verify by running.
+- Open source: MIT, github.com/behkha/sift, only local branch `public` is pushed, one squashed commit at a time, ask first. Never push master,
+  open-source-ready or purpose.
+## Built and verified before (2026-12-15 to 17)
+- Capture (Share, ⌥Space, ⌘↩ Ask Claude), sorting, Triage, Briefs, Settings with accounts, sources, Delete with Undo, Project, Edit mode, MCP, plugin.
 
-## Facts (research: docs/research/)
-- api.fxtwitter.com: post text free, no login (2026-12-15); threads, X Articles not verified. Mac: macOS 27.0.1, CLT only (Swift 6.4, SDK 27), no Xcode; builds are ad-hoc signed.
-
-## App (R5)
-- Sift; library ~/Sift; code ~/Programming/sift. Surfaces: Share ext, menu bar Triage,
-  ⌥Space capture panel, main window. `claude -p` sorts ~1 min after share, batched. Stages 1-6 in order.
-
-## Built before (2026-12-15/16, approved and verified by running)
-- Stages 1-6, Share ext, Triage, MCP + skills (ADR 0004), ⌘↩ Ask Claude, account switching.
-
-## Open-source round (2026-12-17, branch open-source-ready)
-- Approved, all as recommended in docs/design/open-source-options.html: Settings in the window; Brief sentence +
-  New/Edit sheet; sidebar order fills Today; source chips; Delete with Undo; Project button (⌘P); Grain logo.
-- Built: all seven. Profile (`name`, `about`) replaces the fixed description of the user in every prompt.
-- Starters renamed: What’s new this week, Weekend projects, What to try next (ids weekly, small-bets, try-queue kept).
-- Account login state = `claude auth status` (no tokens); sign-in command = `claude auth login`.
-- Verified by running on a test library and, for sorting and Briefs, with real Claude on a copy of ~/Sift.
-  Tried by hand by the author, all work: model/effort menus, ⌫ in a list, dragging, Choose folder….
-- AI jobs run in Claude Code's safe mode (CLAUDE_CODE_SAFE_MODE=1): no CLAUDE.md or plugins in saved fields.
-- Publishing: MIT; bundle id stays com.behkha.*; friends build from source (no Developer ID). Public repo: github.com/behkha/sift,
-  branch main, starts from one commit; the older history stays local.
-
-## Edit after Triage (2026-12-17)
-- Approved (docs/design/edit-options.html): Edit mode (pencil, ⌘E; Done ⌘↩ saves only changed fields, Esc cancels);
-  your words only: title, why, next step, command, tags, own note (Problem/Idea body, shown under the summary). Not on new Items.
-- Built and verified by running (test library): Edit mode, save on leaving the Item, MCP `edit_item`; renaming a one-line
-  Problem/Idea moves its words into the note. Installed.
+## Purpose round (2026-12-17, branch `purpose`, from open-source-ready)
+- User asked: own Intents with icon and colour; Intents and Yours merged; built-in chat; a reason to open Sift daily. Finding: things were saved and opened, none finished.
+- **Approved, all as recommended**: Three for today · Chat on the page · Paint it (Intent maker) · Coloured tiles. This replaces the older window mockups
+  where they differ. Contract, the only build reference: `docs/design/purpose/CONTRACT.md`.
+- **Done (2026-12-17)**: all six stages, two lead review rounds, a last fresh-eyes review, and five hands-on test runs (three with real Claude on copies of ~/Sift). Build and test only with
+  `dist/Sift Dev.app` on seeded libraries or copies (verify skill); a new build migrates the library it opens.
+- What the reviews settled (details in the contract): one Done everywhere, at once, then "What came of it?"; Done and Dropped states with Reopen;
+  at most three open picks, started ones first; Undo takes back only what Claude's one call changed; a finished Item stays on Done when its
+  Intent is deleted (finishing sets `started`); mid-steps "done" means the step, after the last one Claude calls `mark_done`.
+- Verified by running: upgrade of an older library (no text changed), Today, Start, Done, outcome, Reopen, Not today, maker, emoji,
+  Undo after a hand edit, library chat, ⌘K, ↓ ↩, project briefs, Open in Claude Code (right folder, prompt and conversation), Triage by key,
+  menu bar picks, light and dark, 1000 wide.
+- Not verified: dragging Intents, Reduce Motion and Reduce Transparency toggled, VoiceOver spoken, a third "Not today", usage limit with real
+  Claude, Return in Triage, the "I have" menu by hand, VoiceOver's reading of Today's field.
+- Known and filed: ISSUES.md. Next: daily use; nothing else is approved or planned. Publishing to GitHub needs the user's yes.

@@ -27,21 +27,25 @@ public struct Brief: Identifiable, Hashable, Sendable {
     public var lede: String
     public var created: Date
     public var sections: [BriefSection]
+    /// The Item a project brief was written from.
+    public var item: String?
 
     /// The kind of a project brief: written from one build Item, so it has no Recipe.
     public static let project = "project"
 
-    public init(id: String, kind: String, title: String, lede: String, created: Date = Date(), sections: [BriefSection]) {
+    public init(id: String, kind: String, title: String, lede: String, created: Date = Date(), sections: [BriefSection], item: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
         self.lede = lede
         self.created = created
         self.sections = sections
+        self.item = item
     }
 
     public func markdown() -> String {
         var s = "---\nkind: \(kind)\ntitle: \(Frontmatter.quote(title))\nlede: \(Frontmatter.quote(lede))\n"
+        if let item { s += "item: \(Frontmatter.quote(item))\n" }
         s += "created: \(Frontmatter.iso.string(from: created))\n---\n\n# \(title)\n\n\(lede)\n"
         for sec in sections {
             s += "\n## \(sec.title)\n\n\(sec.body)\n"
@@ -91,7 +95,7 @@ public struct Brief: Identifiable, Hashable, Sendable {
         }
         flush()
         return Brief(id: id, kind: kind, title: map["title"] ?? kind, lede: map["lede"] ?? "",
-                     created: map["created"].flatMap { Frontmatter.iso.date(from: $0) } ?? Date(), sections: sections)
+                     created: map["created"].flatMap { Frontmatter.iso.date(from: $0) } ?? Date(), sections: sections, item: map["item"])
     }
 }
 

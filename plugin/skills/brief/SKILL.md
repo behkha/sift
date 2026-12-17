@@ -25,7 +25,7 @@ order: 0
 Merge Items about the same event into one section. 3 to 7 sections.
 ```
 
-- `from`: Intents (`read`, `try`, `build`, `know`, `reference`), `problems`, `ideas`. Use Items in any of them.
+- `from`: Intent ids (files in `intents/`; the starters are read, try, build, ideas, problems, know, reference). Use Items whose `intent` is any of them.
 - `days`: only Items created in the last N days. No line means any time. Skip dropped Items; with no `days`, skip done ones too.
 - `every`: `sunday` to `saturday`, `day`, or `never` (only when asked). The app writes it on that day.
 - `order`: place in the sidebar; the first Recipe fills Today.

@@ -31,6 +31,8 @@ enum Palette {
     static let card = Color(light: 0xFFFFFF, dark: 0x2C2C2E)
     static let hairline = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.1)
     static let accent = Color(light: 0x0A84FF, dark: 0x0A84FF)
+    /// Filled buttons and the selected row (the mockups' #0A6FE0): white text on it passes 4.5:1, on `accent` it does not.
+    static let accentFill = Color(light: 0x0A6FE0, dark: 0x0A6FE0)
     static let brief = Color(light: 0x5E5CE6, dark: 0x7D7AFF)
     static let green = Color(light: 0x34C759, dark: 0x30D158)
     static let problem = Color(light: 0xFF3B30, dark: 0xFF453A)
@@ -43,22 +45,69 @@ enum Palette {
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.12, alpha: 0.72) : NSColor(white: 0.97, alpha: 0.78)
     })
 
-    static func tint(_ intent: Intent) -> Color {
-        switch intent {
-        case .read: Color(light: 0x0A84FF, dark: 0x0A84FF)
-        case .try: Color(light: 0xFF9500, dark: 0xFF9F0A)
-        case .build: Color(light: 0xAF52DE, dark: 0xBF5AF2)
-        case .know: Color(light: 0x8E8E93, dark: 0x8E8E93)
-        case .reference: Color(light: 0x30B0C7, dark: 0x40C8E0)
+    /// An Intent's colour (Apple's system colours; the mockups' tile fills).
+    static func tint(_ c: IntentColor) -> Color {
+        let (l, d) = hex(c)
+        return Color(light: l, dark: d)
+    }
+
+    static func tint(_ intent: Intent?) -> Color { intent.map { tint($0.color) } ?? secondary }
+
+    /// Light and dark values of each Intent colour.
+    static func hex(_ c: IntentColor) -> (UInt32, UInt32) {
+        switch c {
+        case .red: (0xFF3B30, 0xFF453A)
+        case .orange: (0xFF9500, 0xFF9F0A)
+        case .yellow: (0xF5B800, 0xF5B800)
+        case .green: (0x34C759, 0x30D158)
+        case .mint: (0x00C7BE, 0x00C7BE)
+        case .teal: (0x30B0C7, 0x40C8E0)
+        case .blue: (0x0A84FF, 0x0A84FF)
+        case .indigo: (0x5856D6, 0x5E5CE6)
+        case .purple: (0xAF52DE, 0xBF5AF2)
+        case .pink: (0xFF2D55, 0xFF375F)
+        case .brown: (0xA2845E, 0xAC8E68)
+        case .gray: (0x8E8E93, 0x8E8E93)
         }
     }
 
-    /// Readable text colour for an Intent label on a light card (orange needs darkening).
-    static func text(_ intent: Intent) -> Color {
-        switch intent {
-        case .try: tryText
-        case .know: secondary
-        default: tint(intent)
+    /// A glyph or large text on a surface painted in this colour: white, as approved, unless it falls under 3:1
+    /// (yellow, orange, green, mint, teal); then near-black (CONTRACT §4).
+    static func ink(on c: IntentColor) -> Color {
+        let (l, d) = hex(c)
+        return Color(light: inkHex(l, white: 3), dark: inkHex(d, white: 3))
+    }
+
+    /// Small text on it: whichever of the two has more contrast.
+    static func smallInk(on c: IntentColor) -> Color {
+        let (l, d) = hex(c)
+        return Color(light: inkHex(l), dark: inkHex(d))
+    }
+
+    /// White when it reaches `white`, else the one with more contrast.
+    static func inkHex(_ fill: UInt32, white enough: Double = .infinity) -> UInt32 {
+        func lum(_ v: UInt32) -> Double {
+            func ch(_ x: UInt32) -> Double {
+                let c = Double(x) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * ch((v >> 16) & 0xFF) + 0.7152 * ch((v >> 8) & 0xFF) + 0.0722 * ch(v & 0xFF)
+        }
+        let f = lum(fill)
+        let white = 1.05 / (f + 0.05), dark = (f + 0.05) / (lum(0x1D1D1F) + 0.05)
+        return white >= enough || white >= dark ? 0xFFFFFF : 0x1D1D1F
+    }
+
+    /// Readable text in an Intent's colour on a plain page (orange and yellow need darkening in light mode).
+    static func text(_ intent: Intent?) -> Color {
+        guard let c = intent?.color else { return secondary }
+        switch c {
+        case .orange: return tryText
+        case .yellow: return Color(light: 0x8A6A00, dark: 0xF5B800)
+        case .gray: return secondary
+        case .mint, .teal: return Color(light: 0x00777A, dark: 0x40C8E0)
+        case .green: return Color(light: 0x1E7B34, dark: 0x30D158)
+        default: return tint(c)
         }
     }
 }
@@ -123,5 +172,22 @@ extension Text {
     init(markdown: String) {
         let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if let a = try? AttributedString(markdown: markdown, options: opts) { self.init(a) } else { self.init(verbatim: markdown) }
+    }
+}
+
+/// A one-pixel rule in the hairline colour, whatever the screen's scale.
+struct Hairline: View {
+    @Environment(\.displayScale) private var scale
+    var body: some View { Rectangle().fill(Palette.hairline).frame(height: 1 / max(scale, 1)) }
+}
+
+extension View {
+    /// Lays text out right to left when it starts in a right-to-left script (Persian), filling the width so it hugs
+    /// the right edge (CONTRACT §6).
+    func direction(of text: String) -> some View {
+        let rtl = text.startsRightToLeft
+        return multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
     }
 }

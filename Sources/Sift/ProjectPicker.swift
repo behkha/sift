@@ -47,6 +47,7 @@ final class ProjectChoices {
         let p = NSOpenPanel()
         p.canChooseFiles = false
         p.canChooseDirectories = true
+        p.canCreateDirectories = true
         p.prompt = "Choose"
         NSApp.activate()
         return p.runModal() == .OK ? p.url.map { .folder($0.path) } : nil
@@ -82,9 +83,11 @@ struct ProjectRows: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: symbol).font(.system(size: 13)).frame(width: 18).foregroundStyle(on ? .white : Palette.secondary)
-                Text(name).fontWeight(.medium).lineLimit(1)
+                Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 Spacer(minLength: 12)
+                // Long paths shorten from the start, inside the popover, never past its edge.
                 Text(place).font(.system(size: 12)).opacity(on ? 0.85 : 0.65).lineLimit(1).truncationMode(.head)
+                    .frame(maxWidth: 170, alignment: .trailing)
             }
             .font(.system(size: 13))
             .foregroundStyle(on ? .white : Palette.label)

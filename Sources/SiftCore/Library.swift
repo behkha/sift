@@ -8,6 +8,8 @@ public final class Library: @unchecked Sendable {
     public var briefs: URL { root.appending(path: "briefs", directoryHint: .isDirectory) }
     public var stories: URL { root.appending(path: "stories", directoryHint: .isDirectory) }
     public var recipes: URL { root.appending(path: "recipes", directoryHint: .isDirectory) }
+    /// Conversations with Claude, one markdown file each (ADR 0007).
+    public var chats: URL { root.appending(path: "chats", directoryHint: .isDirectory) }
     public var settingsURL: URL { root.appending(path: "settings.json") }
     public var stateDir: URL { root.appending(path: ".sift", directoryHint: .isDirectory) }
 
@@ -25,19 +27,25 @@ public final class Library: @unchecked Sendable {
         self.root = root
     }
 
-    /// Creates folders, settings, README and the git repo on first run.
+    /// Creates folders, settings, README and the git repo on first run, and moves an older library to Intent files
+    /// once (ADR 0006). Only the app calls this; `sift-mcp` reads an unmigrated library as the starters.
     public func prepare() {
         let fm = FileManager.default
         // Only a library that never had Recipes gets the starters: one the user deleted stays deleted.
         let seedRecipes = !fm.fileExists(atPath: recipes.path)
-        for dir in [root, items, briefs, stories, recipes, stateDir] {
+        let fresh = !fm.fileExists(atPath: items.path)
+        // An older library moves first, so its "before" commit holds only what the user had.
+        if !fresh, !fm.fileExists(atPath: intentsDir.path) { migrateToIntentFiles() }
+        for dir in [root, items, briefs, stories, recipes, chats, stateDir] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
-        // git drops empty folders; keep them so Claude Code always finds items/, briefs/, stories/, recipes/.
-        for dir in [items, briefs, stories, recipes] where !fm.fileExists(atPath: dir.appending(path: ".gitkeep").path) {
+        // git drops empty folders; keep them so Claude Code always finds items/, briefs/, stories/, recipes/, chats/.
+        for dir in [items, briefs, stories, recipes, chats] where !fm.fileExists(atPath: dir.appending(path: ".gitkeep").path) {
             fm.createFile(atPath: dir.appending(path: ".gitkeep").path, contents: nil)
+            commit("Library folders")
         }
         if seedRecipes { Recipe.starters.forEach(save) }
+        if !fm.fileExists(atPath: intentsDir.path) { writeStarters(Intent.starters()) }
         if !fm.fileExists(atPath: settingsURL.path) { saveSettings(SiftSettings()) }
         let readme = root.appending(path: "README.md")
         if !fm.fileExists(atPath: readme.path) {
@@ -101,9 +109,13 @@ public final class Library: @unchecked Sendable {
 
     /// Writes the Item file and schedules a git commit.
     public func save(_ item: Item, message: String? = nil) {
-        let text = Frontmatter.encode(item)
-        queue.sync { try? text.write(to: url(for: item.id), atomically: true, encoding: .utf8) }
+        queueWrite(Frontmatter.encode(item), to: url(for: item.id))
         commit(message ?? "Update \(item.id)")
+    }
+
+    /// Writes a library file on the library's queue, so two writers never interleave.
+    func queueWrite(_ text: String, to url: URL) {
+        queue.sync { try? text.write(to: url, atomically: true, encoding: .utf8) }
     }
 
     /// A file taken out of the library, kept in memory so it can be put back as it was.
@@ -154,7 +166,7 @@ public final class Library: @unchecked Sendable {
         return trimmed.isEmpty ? "item" : trimmed
     }
 
-    static let dayFormatter: DateFormatter = {
+    public static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
@@ -188,6 +200,20 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    /// Commits everything now as one commit with this message, after any batched changes: a point to revert to.
+    public func commitNowAs(_ message: String, allowEmpty: Bool = false) {
+        gitQueue.sync {
+            // Batched changes go into this commit too.
+            commitWork?.cancel()
+            commitWork = nil
+            pendingMessages = []
+            guard let git = Shell.which("git") else { return }
+            _ = Shell.run(git, ["add", "-A"], cwd: root)
+            _ = Shell.run(git, ["-c", "user.name=Sift", "-c", "user.email=sift@localhost", "commit", "-q", "-m", message]
+                          + (allowEmpty ? ["--allow-empty"] : []), cwd: root)
+        }
+    }
+
     /// Commits pending changes now instead of a few seconds later (sift-mcp, which may be stopped any moment).
     public func commitNow() {
         gitQueue.sync {
@@ -205,18 +231,23 @@ public final class Library: @unchecked Sendable {
     One markdown file per Item in `items/`, written by the Sift app. Frontmatter fields:
 
     - `kind`: post, article, repo, video, prompt, skill, docs, problem, idea, link
-    - `intent`: read, try, build, know, reference (empty until sorted)
+    - `intent`: the id of one Intent in `intents/` (empty until sorted)
     - `status`: new (not sorted yet), sorted, triage (waiting for you), done, dropped
     - `source`: x, web, github, you
-    - `why`, `summary`, `next`, `command` (try only; always confirm before running), `scope_guard` (build only)
+    - `why`, `summary`, `next`, `command` (always confirm before running), `scope_guard`
+    - `do`: the next step as a short title, verb first; `minutes`: about how long it takes
     - `confidence`, `alt`, `unsure`: the sorter's certainty and second guess
-    - `story`: the Story a know Item belongs to (`stories/<id>.md`)
+    - `story`: the Story a news Item belongs to (`stories/<id>.md`)
     - `project`: the folder (`~/path`) or GitHub repo (`owner/repo`) it is about
-    - `created`, `sorted`, `touched`, `done`: ISO 8601 dates
+    - `created`, `sorted`, `touched`, `started`, `done`: ISO 8601 dates; `outcome`: what came of it, set with Done
+
+    Intents live in `intents/<id>.md`: `name`, `icon` (an SF Symbol name or one emoji), `color`, `left` (stay,
+    ask <days>, expire <days>), `order`, then what goes here and, under `## Start`, what Claude does when you start
+    one. An Intent without a Start text holds things you keep, not things you do.
 
     Briefs live in `briefs/`; `kind` names the Recipe each was written from. Recipes live in `recipes/<id>.md`:
-    `name`, `from` (Intents, problems, ideas), `days` (leave out for any time), `every` (sunday to saturday, day,
-    never), `order` (first one fills Today), then the instructions. Settings are in `settings.json`.
-    Deleting an Item in the app removes its file; git keeps every version.
+    `name`, `from` (Intent ids), `days` (leave out for any time), `every` (sunday to saturday, day,
+    never), `order` (first one fills Today), then the instructions. Conversations with Claude are in `chats/`.
+    Settings are in `settings.json`. Deleting an Item in the app removes its file; git keeps every version.
     """
 }

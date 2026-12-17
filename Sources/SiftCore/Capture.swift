@@ -13,6 +13,9 @@ public enum Capture {
         // The user's own words are kept whole in the body whenever the title is not all of them.
         if item.title != words { item.body = words }
         item.project = project
+        // A Problem or Idea has its own list from the start (ADR 0006); the Sorter keeps it unless that Intent is gone.
+        let home = kind == .problem ? "problems" : "ideas"
+        if lib.loadIntents().contains(where: { $0.id == home }) { item.intent = home; item.confidence = 1 }
         lib.save(item, message: "Capture \(kind.rawValue): \(item.title)")
         if lib === Library.shared { Sorter.shared.schedule() }
         return item
