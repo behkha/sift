@@ -21,18 +21,46 @@ public enum Capture {
         return item
     }
 
+    /// Writes down something the user ruled out in life (ADR 0008): a no at once, in their words. Claude reads title, tries,
+    /// dates and reason from the line in the background and fills only what is still open; what Claude Code already
+    /// knows is given here.
+    @discardableResult
+    public static func no(_ text: String, title: String? = nil, tries: [Try] = [], reason: String? = nil, in lib: Library = .shared) -> Item {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = Fetcher.firstLine(title.map(ItemEdit.trim).flatMap { $0.isEmpty ? nil : $0 } ?? words, max: 120)
+        var item = Item(id: lib.newID(title: name), title: name, kind: .thing, source: .you)
+        item.status = .ruledOut
+        item.body = words
+        item.outcome = reason.map { Fetcher.firstLine(ItemEdit.trim($0), max: 300) }.flatMap { $0.isEmpty ? nil : $0 }
+        item.tries = tries.isEmpty ? [unreadTry] : tries.map(\.raw)
+        item.doneAt = item.created
+        lib.save(item, message: "Ruled out: \(item.title)")
+        if lib === Library.shared { Sorter.shared.readNoes() }
+        return item
+    }
+
+    /// The one try of a no nobody has read yet: when is not known.
+    static let unreadTry = Try(date: nil, result: .no).raw
+
     /// Saves a link at once (so nothing is lost), then fills it in from the web.
     /// `note` is any text shared along with the link.
     public static func link(_ raw: String, note: String? = nil, project: Project? = nil, in lib: Library = .shared,
                             onUpdate: (@Sendable (Item) -> Void)? = nil) -> Item {
         let urlString = Fetcher.normalize(raw)
         if var existing = lib.find(url: urlString) {
-            // Sharing a dropped or done link again means it matters again: sort it afresh.
-            if existing.status == .dropped || existing.status == .done {
+            switch existing.state {
+            // Something kept, or news that expired, matters again: sort it afresh.
+            case .expired, .gone:
                 existing.status = .new
                 existing.doneAt = nil
+                existing.outcome = nil
                 lib.save(existing, message: "Shared again: \(existing.id)")
                 if lib === Library.shared { Sorter.shared.schedule() }
+            // A no saved again has news: it is ready, and the page is read once more for what is true today.
+            case .no:
+                existing = lib.change(existing.id, now: "", by: urlString) ?? existing
+                if lib === Library.shared { Sorter.shared.readNoes() }
+            case .new, .triage, .untried, .works, .never: break
             }
             if let project { existing = lib.setProject(existing, to: project) }
             return existing

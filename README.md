@@ -2,31 +2,32 @@
 
 # Sift
 
-A Mac app that turns the links, problems and ideas you save into things you did. Share something to Sift and Claude Code sorts it into one of your Intents (Read, Try, Build, Ideas, Problems, or lists you make) with a next step that takes one sitting. Each day Sift picks up to three to start.
+A Mac app for the things you ruled out, and the things you have not tried yet.
 
-![Today in Sift](docs/images/today.png)
+What you expect too much of, you try, and find out. What you expect too little of, you stop trying, so a wrong no stays. Sift keeps each no with its reason, its date and how often you tried, watches what has changed since, and brings one a month back.
 
-- **Capture** from any app: ⌥Space, the Share menu, or Services → Save to Sift.
-- **Sorting** runs about a minute later. Only what Claude is unsure about waits for you in Triage. Fix the title, next step, tags or your own words later with ⌘E.
-- **Today** picks up to three things to start, in the time you have. Start one and Claude walks you through it on the Item's page; say it's done and Sift keeps what came of it.
-- **Intents** are yours: make one with its own colour, icon and what Claude should do when you start one.
-- **Chat**: ask about one Item, or ask and find across everything you saved (⌘K). Every change Claude makes shows with Undo.
+![This month in Sift](docs/images/month.png)
+
+- **This month** shows one no worth another try: Then, what went wrong; Now, what is different. Try it again, take another one, or say Never when a bad end would really hurt. Below it are up to three first tries for the day.
+- **Write down a no** in your own words, from anywhere: "cold emails, 12 sent, no answers, 2023". Claude reads the tries, the date and the reason out of it.
+- **Ruled out** shows every no on a time line, cooling with age. Something new you save can change one: Claude compares it with your reasons.
+- **Untried** is one list of the links, problems and ideas you saved, each with a next step that takes one sitting. Start one and Claude walks you through it on its page.
+- **A try ends in one word**: Works, No or Never, with a line on what happened. Works is not checked again.
+- **Capture** from any app: ⌥Space, the Share menu, or Services → Save to Sift. Claude sorts it about a minute later; only what it is unsure about waits for you in Triage.
+- **Intents** say what you mean to do with a thing: Read, Try, Build, Ideas, Problems, or ones you make, with their own icon and what Claude should do when you start one.
+- **Chat**: ask about one thing, or ask and find across everything you saved (⌘K). Every change Claude makes shows with Undo.
 - **Briefs** turn what you saved into something to read, such as what's new this week or projects for the weekend. Change them or write your own.
-- **Claude Code** can search, save and finish Items too, opens an Item in its project folder, and shows the saved things that fit the repo you open.
+- **Claude Code** can save, search, write down a no and record how a try went, opens a thing in its project folder, and shows the saved things that fit the repo you open.
 
-![An Intent's page](docs/images/try.png)
+![Ruled out, on a time line](docs/images/ruled-out.png)
 
-![An Item and its conversation](docs/images/chat.png)
-
-![Making an Intent](docs/images/intent.png)
-
-![Capture](docs/images/capture.png)
+![A no on its own page](docs/images/no.png)
 
 ## You need
 
 - macOS 26 or later (so far run only on macOS 27)
 - Apple's Command Line Tools with Swift 6.2 or later: `xcode-select --install`. Xcode is not needed.
-- [Claude Code](https://code.claude.com/docs/en/setup), signed in. Sorting, Briefs, Today's lines and chat run on your own Claude plan and count toward its limits.
+- [Claude Code](https://code.claude.com/docs/en/setup), signed in. Sorting, reading a no, looking up what changed, Briefs and chat run on your own Claude plan and count toward its limits.
 
 ## Install
 
@@ -48,11 +49,12 @@ This puts Sift in `/Applications`. If Sift is already there, it is closed and re
 open /Applications/Sift.app
 ```
 
-1. Press ⌥Space and save your first link. Sift runs in the menu bar; click its icon for Triage, the main window and Settings.
-2. Open Settings. Check that your Claude account is signed in, and fill in About you: Claude reads it when it sorts and writes.
-3. For the Share menu, turn Sift on in System Settings → General → Login Items & Extensions → Sharing.
+1. The window opens on "What have you ruled out?". Write down a few, or press Later.
+2. Press ⌥Space and save your first link. Sift runs in the menu bar; click its icon for Triage, the main window and Settings.
+3. Open Settings. Check that your Claude account is signed in, and fill in About you: Claude reads it when it sorts and writes.
+4. For the Share menu, turn Sift on in System Settings → General → Login Items & Extensions → Sharing.
 
-To update, run `git pull` and the install command again.
+To update, run `git pull` and the install command again, then restart every open Claude Code session: one that started with an older Sift loses the tries of a no when it saves it.
 
 Build it on the Mac that will use it. The app is signed for local use only, so macOS blocks a copy sent to another Mac.
 
@@ -68,7 +70,7 @@ claude plugin marketplace add ./
 claude plugin install sift@sift
 ```
 
-Start a new Claude Code session and ask in plain words, such as "save this to Sift", "what did I save about SwiftUI", "what's on today" or "it works, mark it done". `/sift:triage` and `/sift:brief` do the two regular jobs.
+Start a new Claude Code session and ask in plain words, such as "save this to Sift", "what did I save about SwiftUI", "I gave up on cold emails last year, write it down", "what should I try again" or "it works". `/sift:triage` and `/sift:brief` do the two regular jobs.
 
 ## Your library
 
@@ -76,7 +78,7 @@ Everything is plain markdown in `~/Sift`, kept in its own local git repository.
 
 | | |
 |---|---|
-| `items/` | one file per saved thing |
+| `items/` | one file per thing: what it is, every try, and why it was a no |
 | `intents/` | your Intents: name, icon, colour, what goes there, what Claude does when you start one |
 | `chats/` | your conversations with Claude |
 | `briefs/`, `stories/` | what Claude wrote from them |

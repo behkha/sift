@@ -4,10 +4,11 @@ import Foundation
 /// Each change is applied to the freshest copy on disk, so a fetch or sort that just landed is not overwritten,
 /// and an Item deleted meanwhile stays deleted.
 public extension Library {
-    /// Confirms or changes the Intent. Also "keep" for a keep-or-drop Item, and reopens a Done or dropped one.
+    /// Confirms or changes the Intent. Also "keep" for a keep-or-drop Item, and makes one that works, or a no, untried
+    /// again (its tries stay). A thing from life has no Intent: its way back is a retest.
     @discardableResult
     func accept(_ item: Item, as intent: String? = nil) -> Item {
-        guard var it = load(item.id) else { return item }
+        guard var it = load(item.id), it.kind != .thing else { return item }
         if it.status == .new {
             // Not sorted yet: keep it new so the Sorter still writes why, summary and tags, and mark the Intent as
             // the user's (confidence 1), which the Sorter keeps.
@@ -16,48 +17,30 @@ public extension Library {
             save(it, message: "Intent \(it.id) → \(it.intent!)")
             return it
         }
-        // Reopened after a Done without Start (`markDone` set it): not started after all.
-        if it.status == .done, it.started == it.doneAt { it.started = nil }
+        // Reopened after a verdict without Start (`record` set it), or from a no: not started after all.
+        if it.status == .ruledOut || (it.status == .works && it.started == it.doneAt) { it.started = nil }
+        // Untried again: the words of its last verdict stand in its tries. Kept words would make news that expires look like it worked.
+        if !it.isOpen, !it.tries.isEmpty || it.state == .gone { it.outcome = nil }
         // Expiry and keep-or-drop count from this decision, not from the first sort.
         it.sorted = Date()
         it.intent = intent ?? it.intent ?? it.alt ?? "reference"
-        it.status = .sorted
+        it.status = .untried
         it.unsure = nil
         it.confidence = 1
         it.touched = Date()
         it.doneAt = nil
+        it.never = false
+        it.now = ""
+        it.changed = []
         save(it, message: "Triage \(it.id) → \(it.intent!)")
         return it
     }
 
-    /// Drops an Item. The file stays with status dropped; git keeps history.
-    @discardableResult
-    func drop(_ item: Item) -> Item {
-        guard var it = load(item.id) else { return item }
-        it.status = .dropped
-        it.doneAt = Date()
-        save(it, message: "Drop \(it.id)")
-        return it
-    }
-
-    /// Done, with what came of it (nil keeps an outcome written earlier).
-    @discardableResult
-    func markDone(_ item: Item, outcome: String? = nil) -> Item {
-        guard var it = load(item.id) else { return item }
-        it.status = .done
-        it.doneAt = Date()
-        // Finished without Start: the user did it all the same. It also tells it from news that only expired.
-        if it.started == nil { it.started = it.doneAt }
-        if let o = outcome.map(ItemEdit.trim), !o.isEmpty { it.outcome = Fetcher.firstLine(o, max: 300) }
-        save(it, message: "Done \(it.id)")
-        return it
-    }
-
-    /// The first Start: the Item is now in progress (Today keeps it on top until it is Done).
+    /// The first Start, or Try again on a no: under way until its verdict (`record`).
     @discardableResult
     func start(_ item: Item) -> Item {
         guard var it = load(item.id) else { return item }
-        guard it.started == nil else { return it }
+        guard it.status == .ruledOut ? !it.isRetesting : it.started == nil else { return it }
         it.started = Date()
         it.touched = Date()
         save(it, message: "Start \(it.id)")
@@ -90,7 +73,7 @@ public extension Library {
     /// Applies the user's own changes to an Item's words. Only the fields set in `edit` change, so a sort, fetch
     /// or Claude Code change to another field meanwhile is kept.
     @discardableResult
-    func edit(_ item: Item, _ edit: ItemEdit) -> Item {
+    func edit(_ item: Item, _ edit: ItemEdit, keepsTry: Bool = false) -> Item {
         guard !edit.isEmpty, var it = load(item.id) else { return item }
         var refill = false
         if let t = edit.title.map(ItemEdit.trim), !t.isEmpty, t != it.title {
@@ -107,7 +90,17 @@ public extension Library {
         }
         if let d = edit.step { it.step = Fetcher.firstLine(ItemEdit.trim(d), max: 80) }
         if let m = edit.minutes { it.minutes = m > 0 ? Sorter.minuteSteps.min { abs($0 - m) < abs($1 - m) } : nil }
-        if let o = edit.outcome { it.outcome = ItemEdit.trim(o).isEmpty ? nil : Fetcher.firstLine(ItemEdit.trim(o), max: 300) }
+        if let o = edit.outcome {
+            let was = it.outcome ?? ""
+            it.outcome = ItemEdit.trim(o).isEmpty ? nil : Fetcher.firstLine(ItemEdit.trim(o), max: 300)
+            // The words of the latest verdict stand in its try too, unless that try says something of its own.
+            let said = it.outcome ?? ""
+            if !it.isOpen, !keepsTry { it.changeLastTry { if $0.words.isEmpty || $0.words == was { $0.words = said } } }
+        }
+        if let w = edit.when, it.status == .ruledOut {
+            let d = LooseDate(typed: w)
+            if d != nil || ["", "?"].contains(ItemEdit.trim(w)) { it.changeLastTry { $0.date = d } }
+        }
         if let c = edit.command { it.command = ItemEdit.trim(c).isEmpty ? nil : ItemEdit.trim(c) }
         if let tags = edit.tags { it.tags = ItemEdit.clean(tags) }
         // The body of a Problem or Idea is the user's own words; on a link it is fetched text, never edited here.
@@ -175,7 +168,7 @@ public extension Library {
             let fields: [(String, Int)] = [
                 (item.title, 5), (item.tags.joined(separator: " "), 4), (item.why, 3), (item.summary, 2),
                 (item.next, 2), (item.step, 3), (item.outcome ?? "", 2), (item.url ?? "", 2), (item.author ?? "", 2),
-                (item.project?.id ?? "", 3), (item.body, 1),
+                (item.now, 2), (item.log.map(\.words).joined(separator: " "), 2), (item.project?.id ?? "", 3), (item.body, 1),
             ]
             var total = 0
             for w in words {
@@ -200,8 +193,10 @@ public struct ItemEdit: Sendable, Equatable {
     public var step: String?
     /// 0 removes it.
     public var minutes: Int?
-    /// What came of it; empty removes it.
+    /// What came of it, or a no's reason; empty removes it.
     public var outcome: String?
+    /// When the latest no was given: yyyy, yyyy-MM or yyyy-MM-dd, not ahead of today; empty or ? means nobody knows.
+    public var when: String?
     /// Empty removes the command.
     public var command: String?
     public var tags: [String]?
@@ -209,13 +204,14 @@ public struct ItemEdit: Sendable, Equatable {
     public var note: String?
 
     public init(title: String? = nil, why: String? = nil, next: String? = nil, step: String? = nil, minutes: Int? = nil,
-                outcome: String? = nil, command: String? = nil, tags: [String]? = nil, note: String? = nil) {
+                outcome: String? = nil, when: String? = nil, command: String? = nil, tags: [String]? = nil, note: String? = nil) {
         self.title = title
         self.why = why
         self.next = next
         self.step = step
         self.minutes = minutes
         self.outcome = outcome
+        self.when = when
         self.command = command
         self.tags = tags
         self.note = note

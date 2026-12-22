@@ -24,7 +24,7 @@ public struct Intent: Identifiable, Hashable, Sendable {
         self.order = order; self.about = about; self.start = start
     }
 
-    /// Something you start and finish: Start button, minutes, Today, Done.
+    /// Something you start and finish: Start button, minutes, first tries, a verdict.
     public var canStart: Bool { !start.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// One emoji rather than an SF Symbol name.
@@ -128,7 +128,7 @@ public struct Intent: Identifiable, Hashable, Sendable {
     }
 
     /// Ids the app already uses for its own pages (`sift://open?section=`).
-    public static let reserved: Set<String> = ["today", "triage", "done", "settings", "ref", "project", "chat",
+    public static let reserved: Set<String> = ["month", "untried", "works", "out", "today", "triage", "done", "settings", "ref", "project", "chat",
                                                // YAML readers take these for booleans and null.
                                                "yes", "no", "true", "false", "on", "off", "null"]
 }

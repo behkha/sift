@@ -51,6 +51,7 @@ public final class Library: @unchecked Sendable {
         if !fm.fileExists(atPath: readme.path) {
             try? Self.readme.write(to: readme, atomically: true, encoding: .utf8)
         }
+        updateReadme(readme)
         let ignore = root.appending(path: ".gitignore")
         if !fm.fileExists(atPath: ignore.path) {
             try? ".sift/\n.DS_Store\n".write(to: ignore, atomically: true, encoding: .utf8)
@@ -59,6 +60,16 @@ public final class Library: @unchecked Sendable {
             Shell.run(git, ["init", "-q"], cwd: root)
             commit("Sift library")
         }
+        if !fresh { writeFirstTries() }
+    }
+
+    /// Adds what tries and noes look like to a README an older Sift wrote. The user's own changes to it stay.
+    private func updateReadme(_ url: URL) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8), !text.contains("`tries`"),
+              let r = text.range(of: "\n- `status`: new (not sorted yet), sorted, triage (waiting for you), done, dropped\n") else { return }
+        queueWrite(text.replacingCharacters(in: r, with: "\n\(Self.readmeTries)\n")
+            .replacingOccurrences(of: "docs, problem, idea, link\n", with: "docs, problem, idea, link, thing (from life)\n"), to: url)
+        commit("README")
     }
 
     // MARK: SiftSettings
@@ -225,21 +236,29 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    static let readmeTries = """
+    - `status`: new (not sorted yet), sorted (untried), triage (waiting for you), done (works), dropped (ruled out)
+    - `tries`: every try, oldest first, each "date result words": the date is 2024, 2024-02, 2024-02-18 or ?, the
+      result works, no or skip (dropped without trying)
+    - `outcome`: the words of the latest verdict, for a no its reason; `now`: what is true today; `changed`: the Items
+      or links that say so; `never: true`: a no that never comes back
+    """
+
     static let readme = """
     # Sift library
 
     One markdown file per Item in `items/`, written by the Sift app. Frontmatter fields:
 
-    - `kind`: post, article, repo, video, prompt, skill, docs, problem, idea, link
+    - `kind`: post, article, repo, video, prompt, skill, docs, problem, idea, link, thing (from life)
     - `intent`: the id of one Intent in `intents/` (empty until sorted)
-    - `status`: new (not sorted yet), sorted, triage (waiting for you), done, dropped
+    \(readmeTries)
     - `source`: x, web, github, you
     - `why`, `summary`, `next`, `command` (always confirm before running), `scope_guard`
     - `do`: the next step as a short title, verb first; `minutes`: about how long it takes
     - `confidence`, `alt`, `unsure`: the sorter's certainty and second guess
     - `story`: the Story a news Item belongs to (`stories/<id>.md`)
     - `project`: the folder (`~/path`) or GitHub repo (`owner/repo`) it is about
-    - `created`, `sorted`, `touched`, `started`, `done`: ISO 8601 dates; `outcome`: what came of it, set with Done
+    - `created`, `sorted`, `touched`, `started`, `done` (the latest verdict): ISO 8601 dates
 
     Intents live in `intents/<id>.md`: `name`, `icon` (an SF Symbol name or one emoji), `color`, `left` (stay,
     ask <days>, expire <days>), `order`, then what goes here and, under `## Start`, what Claude does when you start

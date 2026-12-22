@@ -25,10 +25,13 @@ final class WindowOpener: NSObject, NSWindowDelegate {
     static let shared = WindowOpener()
     private var window: NSWindow?
 
+    /// A test run beside someone's work (SIFT_QUIET, dev build only): windows open behind the others and take no focus.
+    static let quiet = Bundle.main.bundleIdentifier == "com.behkha.sift.dev" && ProcessInfo.processInfo.environment["SIFT_QUIET"] != nil
+
     static func main() { shared.show() }
 
     static func settings() {
-        AppModel.shared.section = .settings
+        AppModel.shared.go(.settings)
         shared.show()
     }
 
@@ -42,6 +45,7 @@ final class WindowOpener: NSObject, NSWindowDelegate {
     func show() {
         let w = window ?? make()
         window = w
+        if Self.quiet { if !w.isVisible { w.orderBack(nil) }; w.makeKey(); return }
         NSApp.setActivationPolicy(.regular)
         w.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -103,9 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Every chat process ends with the app (ADR 0007).
+    /// Every chat process ends with the app (ADR 0007); words typed and not saved yet stay.
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { ChatHub.shared.stopAll() }
+        MainActor.assumeIsolated { AppModel.shared.keepTyped(); ChatHub.shared.stopAll() }
     }
 
     /// `sift://add?url=…&text=…` (from the Share extension), `sift://capture`.
@@ -134,16 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "capture": CaptureController.shared.show(kind: q["kind"].flatMap(CaptureKind.init(rawValue:)))
             case "triage": StatusItemController.shared.open()
             case "open":
-                // sift://open?section=try|read|build|know|reference|triage|problems|ideas|today|settings|<recipe id>, or ?item=<id>
+                // sift://open?section=month|untried|works|out|triage|settings|<intent id>|<recipe id>, or ?item=<id>
                 if let id = q["item"], !id.isEmpty { AppModel.shared.reveal(id) }
-                else if let name = q["section"] {
-                    AppModel.shared.libraryChat = nil
-                    AppModel.shared.openedBrief = nil
-                    let section = AppModel.shared.section(named: name) ?? .today
-                    // The list itself, as a click in the sidebar does, not the Item last open in it.
-                    AppModel.shared.selection[section] = nil
-                    AppModel.shared.section = section
-                }
+                else if let name = q["section"] { AppModel.shared.go(to: name) }
                 WindowOpener.main()
             default: break
         }

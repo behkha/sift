@@ -2,69 +2,80 @@ import AppKit
 import SiftCore
 import SwiftUI
 
-/// What the sidebar can show.
+/// What the sidebar can show. An Item's own page lies over one of them (AppModel.opened).
 enum Section: Hashable {
-    /// An Intent by its id; `brief` by its Recipe id.
-    case today, triage, done, intent(String), brief(String), settings
+    /// brief: a Recipe id or Brief.project.
+    case month, untried, works, out, triage, brief(String), settings
 
-    /// The app's own pages. Intents and Briefs are looked up in `AppModel.section(named:)`.
+    /// The app's own pages; the names from before the retest round still work. Intents and Briefs: AppModel.go(to:).
     init?(name: String) {
         switch name {
-        case "today": self = .today
+        case "month", "today": self = .month
+        case "untried": self = .untried
+        case "works", "done": self = .works
+        case "out": self = .out
         case "triage": self = .triage
-        case "done": self = .done
         case "settings": self = .settings
         default: return nil
         }
     }
+
+    var title: String {
+        switch self {
+        case .month: "This month"
+        case .untried: "Untried"
+        case .works: "Works"
+        case .out: "Ruled out"
+        case .triage: "Triage"
+        case .settings: "Settings"
+        case .brief: "Brief"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .month: "arrow.counterclockwise"
+        case .untried: "circle.dashed"
+        case .works: "checkmark.circle"
+        case .out: "circle.slash"
+        case .triage: "tray"
+        case .settings: "gearshape"
+        case .brief: "sparkle"
+        }
+    }
 }
 
-/// Main window: Today home (Today.dc.html) and a three-pane view per Intent (Main.dc.html).
+/// The main window: the sidebar, a page, and over it an Item's own page or the library chat.
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
-        let section = model.section
+        let covered = model.libraryChat != nil
         NavigationSplitView {
-            // Choosing an Intent in the sidebar shows its page, not the Item last open in it.
-            Sidebar(section: Binding(get: { model.section }, set: { s in
-                if let s, s == .done || { if case .intent = s { true } else { false } }() { model.selection[s] = nil }
-                model.libraryChat = nil
-                model.openedBrief = nil
-                model.section = s
-            }))
-                .navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 280)
+            Sidebar().navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 280)
         } detail: {
-            Group {
-                switch section ?? .today {
-                case .today:
-                    TodayView(go: { model.section = $0 })
-                case .triage:
-                    // The same one-card Triage as the menu bar, centred in the window.
-                    TriagePanel(inWindow: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .done:
-                    DoneSection(selected: Binding(get: { model.selection[.done] }, set: { model.selection[.done] = $0 }))
-                case .brief(let kind):
-                    BriefView(kind: kind).id(kind)
-                case .settings:
-                    SettingsView()
-                case .intent(let id):
-                    IntentSection(id: id, selected: Binding(
-                        get: { model.selection[.intent(id)] }, set: { model.selection[.intent(id)] = $0 }))
+            ZStack {
+                // The page stays under an open Item, so Back finds it where it was.
+                page(model.section ?? .month)
+                    .disabled(model.isCovered)
+                    .accessibilityHidden(model.isCovered)
+                if let item = model.openedItem {
+                    ItemPage(item: item).id(item.id)
+                        .disabled(covered)
+                        .accessibilityHidden(covered)
+                        .transition(.opacity)
                 }
-            }
-            // Under an open library conversation the page is out of reach: ⌘K must not focus its hidden field.
-            .disabled(model.libraryChat != nil)
-            .accessibilityHidden(model.libraryChat != nil)
-            .overlay {
                 if let key = model.libraryChat { LibraryChatPage(key: key).transition(.opacity) }
             }
-            .background(Palette.content)
+            .animation(Motion.smooth(reduceMotion), value: model.opened?.id)
+            .background(Palette.ground)
             .ignoresSafeArea(.container, edges: .top)
-            // Above the composer dock and its chips.
-            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 150) }
+            // Over the composer where there is one, and over the pills of an Item's page. An answer given on its own page has its Undo in place.
+            .overlay(alignment: .bottom) {
+                if model.askingWords == nil || model.askingWords != model.opened?.id { NoteBar().padding(.bottom, model.openedItem != nil ? 142 : hasComposer ? 84 : 24) }
+            }
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .title)
@@ -77,216 +88,213 @@ struct MainWindow: View {
             }
         }
         .preferredColorScheme(model.settings.appearance.colorScheme)
+        .tint(Palette.ink)
         .background {
             // ⌘T opens Triage, ⌘N opens Capture, from anywhere in the window.
-            Button("") { model.section = .triage }.keyboardShortcut("t", modifiers: .command).hidden()
+            Button("") { model.go(.triage) }.keyboardShortcut("t", modifiers: .command).hidden()
             Button("") { CaptureController.shared.show() }.keyboardShortcut("n", modifiers: .command).hidden()
             Button("") { model.focusComposer() }.keyboardShortcut("k", modifiers: .command).hidden()
+        }
+    }
+
+    private var hasComposer: Bool {
+        if model.isCovered { return true }
+        return switch model.section ?? .month {
+        case .month, .untried, .works, .out: true
+        case .triage, .brief, .settings: false
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ section: Section) -> some View {
+        switch section {
+        case .month: MonthPage()
+        case .untried: UntriedPage()
+        case .works: WorksPage()
+        case .out: OutPage()
+        case .triage:
+            // The same one-card Triage as the menu bar, centred in the window.
+            TriagePanel(inWindow: true).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .brief(let kind): BriefView(kind: kind).id(kind)
+        case .settings: SettingsView()
         }
     }
 }
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
-    @Binding var section: Section?
+    @FocusState private var focused: Bool
 
     var body: some View {
         // The list ends above Settings and the keys, so a long sidebar scrolls instead of running under them.
         VStack(spacing: 0) {
-        List(selection: $section) {
-            row(.today, symbol: "calendar", tint: Palette.problem)
-            row(.triage, symbol: "tray", tint: Palette.accent, count: model.triage.count, strong: true)
-            row(.done, symbol: "checkmark.circle", tint: Palette.green)
-            SwiftUI.Section {
-                header("Intents", add: "New Intent") { model.newIntent() }
-                ForEach(model.intents) { i in
-                    intentRow(i)
+            List {
+                Group {
+                    row(.month)
+                    row(.untried, count: model.untried.count)
+                    row(.works, count: model.works.count)
+                    row(.out, count: model.noes.count)
+                    row(.triage, count: model.triage.count)
+                    briefsHeader
+                    ForEach(model.recipes) { r in
+                        row(.brief(r.id), title: r.name).contextMenu { menu(r) }
+                    }
+                    .onMove { model.moveRecipes(from: $0, to: $1) }
+                    if model.latest(Brief.project) != nil { row(.brief(Brief.project), title: "Project briefs") }
                 }
-                .onMove { model.moveIntents(from: $0, to: $1) }
+                // The system's sidebar margin and this come to the mockup's 10.
+                .listRowInsets(EdgeInsets(top: 0, leading: -6, bottom: 0, trailing: -6))
+                .listRowSeparator(.hidden)
             }
-            SwiftUI.Section {
-                header("Briefs", add: "New Brief") { model.newRecipe() }
-                ForEach(model.recipes) { r in
-                    row(.brief(r.id), title: r.name, symbol: "sparkle", tint: Palette.brief)
-                        .contextMenu {
-                            Button("Edit…") { model.editing = RecipeDraft(recipe: r, isNew: false) }
-                            Divider()
-                            let i = model.recipes.firstIndex { $0.id == r.id } ?? 0
-                            Button("Move Up") { model.moveRecipes(from: [i], to: i - 1) }.disabled(i == 0)
-                            Button("Move Down") { model.moveRecipes(from: [i], to: i + 2) }.disabled(i == model.recipes.count - 1)
-                            Divider()
-                            Button("Delete") { model.delete(r) }
-                        }
-                }
-                .onMove { model.moveRecipes(from: $0, to: $1) }
-                if model.latest(Brief.project) != nil {
-                    row(.brief(Brief.project), title: "Project briefs", symbol: "sparkle", tint: Palette.brief)
-                }
+            .listStyle(.sidebar)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onKeyPress(.downArrow) { move(1); return .handled }
+            .onKeyPress(.upArrow) { move(-1); return .handled }
+            VStack(spacing: 0) {
+                row(.settings)
+                ShortcutKey()
             }
-        }
-        .listStyle(.sidebar)
-        settingsRow
-        ShortcutKey()
+            .padding(.horizontal, 10)
+            .padding(.bottom, 14)
         }
     }
 
-    /// A row, not a section header: a header is one button that folds the list, + included.
-    private func header(_ title: String, add: String, _ action: @escaping () -> Void) -> some View {
+    /// Every row in order, for the arrow keys.
+    private var order: [Section] {
+        [.month, .untried, .works, .out, .triage] + model.recipes.map { .brief($0.id) }
+            + (model.latest(Brief.project) != nil ? [.brief(Brief.project)] : []) + [.settings]
+    }
+
+    private func move(_ d: Int) {
+        let i = order.firstIndex(of: model.section ?? .month) ?? 0
+        model.go(order[max(0, min(order.count - 1, i + d))])
+    }
+
+    private var briefsHeader: some View {
         HStack {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary).accessibilityAddTraits(.isHeader)
+            Text("Briefs").font(.system(size: 13)).foregroundStyle(Palette.ink3).accessibilityAddTraits(.isHeader)
             Spacer()
-            Button(action: action) { Image(systemName: "plus").frame(width: 22, height: 18).contentShape(Rectangle()) }
+            Button { model.newRecipe() } label: { Image(systemName: "plus").font(.system(size: 13)).frame(width: 24, height: 24).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .help(add)
-                .accessibilityLabel(add)
+                .foregroundStyle(Palette.ink3)
+                .help("New Brief")
+                .accessibilityLabel("New Brief")
         }
-        .selectionDisabled()
+        .padding(.leading, 10)
+        .padding(.trailing, 5)
+        .padding(.top, 16)
+        .padding(.bottom, 2)
     }
 
-    /// An Intent: its coloured tile, name and open count (SideList.dc.html).
-    private func intentRow(_ i: Intent) -> some View {
-        let n = model.intents.firstIndex { $0.id == i.id } ?? 0
-        let count = model.open(i.id).count
-        return Label {
-            HStack {
-                Text(i.name).lineLimit(1)
-                Spacer()
-                if count > 0 { Text("\(count)").font(.system(size: 12)).foregroundStyle(section == .intent(i.id) ? Palette.body : Palette.secondary).monospacedDigit() }
-            }
-        } icon: {
-            IntentTile(intent: i, size: 20)
-        }
-        .tag(Section.intent(i.id))
-        .accessibilityLabel(count > 0 ? "\(i.name), \(count)" : i.name)
-        .contextMenu {
-            Button("Edit…") { model.editIntent(i) }
-            Divider()
-            Button("Move Up") { model.moveIntents(from: [n], to: n - 1) }.disabled(n == 0)
-            Button("Move Down") { model.moveIntents(from: [n], to: n + 2) }.disabled(n == model.intents.count - 1)
-            Divider()
-            Button("Delete") { model.delete(i) }.disabled(model.intents.count < 2)
-        }
+    @ViewBuilder
+    private func menu(_ r: Recipe) -> some View {
+        let i = model.recipes.firstIndex { $0.id == r.id } ?? 0
+        Button("Edit…") { model.editing = RecipeDraft(recipe: r, isNew: false) }
+        Divider()
+        Button("Move Up") { model.moveRecipes(from: [i], to: i - 1) }.disabled(i == 0)
+        Button("Move Down") { model.moveRecipes(from: [i], to: i + 2) }.disabled(i == model.recipes.count - 1)
+        Divider()
+        Button("Delete") { model.delete(r) }
     }
 
-    private var settingsRow: some View {
-        let on = section == .settings
-        return Button { section = .settings } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "gearshape").foregroundStyle(Palette.secondary).frame(width: 18)
-                Text("Settings")
-                Spacer()
-                if model.sorterNeedsSettings {
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.warning).accessibilityLabel("Claude needs attention")
+    private func row(_ s: Section, title: String? = nil, count: Int = 0) -> some View {
+        let on = model.section == s
+        return Button { model.go(s); focused = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: s.symbol).font(.system(size: 15)).frame(width: 20).accessibilityHidden(true)
+                Text(title ?? s.title).fontWeight(on ? .medium : .regular).lineLimit(1)
+                Spacer(minLength: 0)
+                if s == .settings, model.sorterNeedsSettings {
+                    Image(systemName: "exclamationmark.circle").accessibilityLabel("Claude needs attention")
                 }
+                if count > 0 { Text("\(count)").font(.system(size: 13)).foregroundStyle(Palette.ink3).monospacedDigit() }
             }
-            .font(.system(size: 13))
-            .foregroundStyle(Palette.label)
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(on ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .font(.system(size: 15))
+            .foregroundStyle(on ? Palette.ink : Palette.ink2)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(on ? Palette.sideRow : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
-
-    private static func title(_ s: Section) -> String {
-        switch s {
-        case .today: "Today"
-        case .triage: "Triage"
-        case .done: "Done"
-        case .settings: "Settings"
-        default: ""
-        }
-    }
-
-    private func row(_ s: Section, title: String? = nil, symbol: String, tint: Color, count: Int? = nil, strong: Bool = false) -> some View {
-        Label {
-            HStack {
-                Text(title ?? Self.title(s)).lineLimit(1)
-                Spacer()
-                if let count, count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 12, weight: strong ? .semibold : .regular))
-                        .foregroundStyle(strong ? Palette.accent : section == s ? Palette.body : Palette.secondary)
-                        .monospacedDigit()
-                }
-            }
-        } icon: {
-            IntentGlyph(icon: symbol).foregroundStyle(tint)
-        }
-        .tag(s)
-    }
 }
 
-/// "Deleted …" with Undo.
-struct UndoBar: View {
+/// What just happened to one Item or Brief, with Undo; for a dropped one also "Why not?" (CONTRACT §4). An ink pill at the
+/// foot of the window, and of the menu bar panel.
+struct NoteBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var width: CGFloat = 560
+    @FocusState private var focused: Bool
 
     var body: some View {
+        @Bindable var model = model
         if let note = model.undo {
-            HStack(spacing: 20) {
-                Text(note.message).lineLimit(1).truncationMode(.middle).foregroundStyle(.white)
-                Button("Undo") { model.undo = nil; note.undo() }
+            HStack(spacing: 14) {
+                Text(note.message).fontWeight(.medium).lineLimit(1)
+                    .frame(maxWidth: note.whyNot == nil ? .infinity : width * 0.42, alignment: .leading)
+                    .fixedSize(horizontal: note.whyNot != nil && note.message.count < 26, vertical: false)
+                if note.whyNot != nil {
+                    Rectangle().fill(Palette.ground.opacity(0.35)).frame(width: 1.5, height: 20)
+                    TextField("", text: $model.whyNot)
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(Palette.ground)
+                        .tint(Palette.ground)
+                        // A field draws its own prompt in the system's grey, unreadable on ink.
+                        .overlay(alignment: .leading) {
+                            if model.whyNot.isEmpty { Text("Why not?").foregroundStyle(Palette.ground.opacity(0.75)).allowsHitTesting(false).accessibilityHidden(true) }
+                        }
+                        .focused($focused)
+                        .onSubmit { model.closeNote() }
+                        .onChange(of: focused) { model.whyNotFocused = focused }
+                        .environment(\.layoutDirection, model.whyNot.startsRightToLeft ? .rightToLeft : .leftToRight)
+                        .accessibilityLabel("Why not?")
+                }
+                Button("Undo") { model.undoNote() }
                     .buttonStyle(.plain)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color(light: 0x7FBCFF, dark: 0x7FBCFF))
+                    .fontWeight(.medium)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 13))
+            .font(.system(size: 15))
+            .foregroundStyle(Palette.ground)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: width)
+            .frame(height: 48)
+            .background(Palette.ink, in: Capsule())
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 10)
             .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .frame(maxWidth: 460)
-            .fixedSize(horizontal: true, vertical: true)
-            .background(Color(light: 0x2B2B2E, dark: 0x48484A), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 5)
-            .transition(.opacity.combined(with: .offset(y: 8)))
+            .id(note.id)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
+            .accessibilityElement(children: .contain)
         }
     }
 }
 
-/// The ways in, pinned under the sidebar so they are never forgotten (Shortcuts.dc.html, option A).
+/// The ways in, pinned under the sidebar so they are never forgotten.
 struct ShortcutKey: View {
-    private let keys = [("⌥Space", "Capture, any app"), ("⌘K", "Ask or find"), ("⌘T", "Triage")]
+    private let keys = [("⌥Space", "Capture, any app"), ("⌘K", "Ask or find")]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 5) {
             ForEach(keys, id: \.0) { key, label in
-                HStack(spacing: 8) {
-                    Text(key)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.body)
-                        .padding(.vertical, 2)
-                        .frame(width: 58)
-                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    Text(label)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.secondary)
+                HStack(spacing: 0) {
+                    Text(key).fontWeight(.medium).foregroundStyle(Palette.ink2).frame(width: 58, alignment: .leading)
+                    Text(label).foregroundStyle(Palette.ink3)
                 }
-                .frame(height: 24)
+                .font(.system(size: 12))
+                .frame(height: 17)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 0.5).padding(.horizontal, 10) }
-    }
-}
-
-extension AppModel {
-    /// Open Items of one Intent, newest first: sorted, and new ones the user put there (a Problem or Idea just captured).
-    func open(_ intent: String) -> [Item] {
-        items.filter { $0.intent == intent && ($0.status == .sorted || $0.status == .new) }
-    }
-
-    func items(for section: Section) -> [Item] {
-        switch section {
-        case .triage: triage
-        case .intent(let i): open(i)
-        default: []
-        }
+        .overlay(alignment: .top) { Hairline() }
+        .padding(.top, 8)
     }
 }

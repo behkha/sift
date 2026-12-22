@@ -50,7 +50,7 @@ final class StatusItemController: NSObject {
             p.setFrame(NSRect(x: s.visibleFrame.maxX - size.width - 8, y: s.visibleFrame.maxY - size.height, width: size.width, height: size.height), display: false)
         }
         AppModel.shared.panelOpens += 1
-        NSApp.activate()
+        if !WindowOpener.quiet { NSApp.activate() }
         p.makeKeyAndOrderFront(nil)
         item?.button?.highlight(true)
         outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -59,6 +59,11 @@ final class StatusItemController: NSObject {
     }
 
     func close() {
+        if panel?.isVisible == true {
+            // What was typed into "Why not?" stays.
+            let m = AppModel.shared
+            if m.whyNot.isEmpty { m.whyNotFocused = false } else { m.closeNote() }
+        }
         panel?.orderOut(nil)
         item?.button?.highlight(false)
         if let m = outsideClick { NSEvent.removeMonitor(m); outsideClick = nil }

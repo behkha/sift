@@ -2,7 +2,7 @@ import AppKit
 import SiftCore
 import SwiftUI
 
-/// The conversation as it reads (ChatPage.dc.html): the user's words in a bubble, Claude's in serif, tool lines grey with
+/// The conversation as it reads: the user's words in a bubble, Claude's in serif, tool lines grey with
 /// Undo for a change. Right-to-left blocks are laid out right to left. Selectable.
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
@@ -14,15 +14,15 @@ struct ConversationView: View {
                 switch e.kind {
                 case .you:
                     Text(e.text)
-                        .font(.system(size: 14))
+                        .font(.system(size: 15))
                         .lineSpacing(3)
-                        .foregroundStyle(Palette.label)
+                        .foregroundStyle(Palette.ink)
                         .textSelection(.enabled)
                         .multilineTextAlignment(e.text.startsRightToLeft ? .trailing : .leading)
                         .environment(\.layoutDirection, e.text.startsRightToLeft ? .rightToLeft : .leftToRight)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 9)
-                        .background(Palette.well, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
+                        .background(Palette.inset, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18,
                                                                               bottomTrailingRadius: 5, topTrailingRadius: 18, style: .continuous))
                         .frame(maxWidth: 440, alignment: .trailing)
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -89,38 +89,38 @@ struct AnswerView: View {
     private func block(_ b: MarkdownBlock) -> some View {
         switch b {
         case .paragraph(let s):
-            Text(markdown: s).font(.serif(16)).lineSpacing(5).foregroundStyle(Palette.label).fixedSize(horizontal: false, vertical: true)
+            Text(markdown: s).font(.serif(17)).lineSpacing(5).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            Text(markdown: s).font(.serif(level <= 2 ? 19 : 17, weight: .semibold)).foregroundStyle(Palette.label)
+            Text(markdown: s).font(.serif(level <= 2 ? 20 : 17, weight: .medium)).foregroundStyle(Palette.ink)
         case .list(let items, let ordered):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { n, s in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(ordered ? "\(n + 1)." : "•").foregroundStyle(Palette.secondary)
+                        Text(ordered ? "\(n + 1)." : "•").foregroundStyle(Palette.ink3)
                         Text(markdown: s).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .font(.serif(16)).lineSpacing(4).foregroundStyle(Palette.label)
+            .font(.serif(17)).lineSpacing(4).foregroundStyle(Palette.ink)
         case .quote(let s):
-            Text(markdown: s).font(.serif(15)).italic().foregroundStyle(Palette.body)
+            Text(markdown: s).font(.serif(16)).italic().foregroundStyle(Palette.ink2)
                 .padding(.leading, 12)
-                .overlay(alignment: .leading) { Rectangle().fill(Palette.hairline).frame(width: 2) }
+                .overlay(alignment: .leading) { Rectangle().fill(Palette.hairline).frame(width: 1) }
         case .code(let s):
             Text(s)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .lineSpacing(4)
-                .foregroundStyle(Palette.body)
+                .foregroundStyle(Palette.ink2)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Palette.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .environment(\.layoutDirection, .leftToRight)
         }
     }
 }
 
-/// Item buttons under an answer: tile and title.
+/// Item buttons under an answer: icon and title.
 struct FlowRow: View {
     @Environment(AppModel.self) private var model
     let items: [Item]
@@ -131,13 +131,13 @@ struct FlowRow: View {
             ForEach(items.prefix(5)) { i in
                 Button { open(i) } label: {
                     HStack(spacing: 8) {
-                        IntentTile(intent: model.intent(i.intent), size: 18)
-                        Text(i.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.label).lineLimit(1)
+                        ItemMark(item: i, size: 14)
+                        Text(i.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(Palette.well, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Palette.block, in: Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open \(i.title)")
@@ -152,17 +152,17 @@ struct ToolLineView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: entry.undo == nil ? "magnifyingglass" : "pencil").font(.system(size: 11))
+            Image(systemName: entry.undo == nil ? "magnifyingglass" : "pencil").font(.system(size: 13))
             Text(entry.undone ? "Undone: \(entry.text)" : entry.text).lineLimit(2)
             if entry.undo != nil, !entry.undone {
                 Button("Undo", action: undo)
                     .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .fontWeight(.medium)
+                    .foregroundStyle(Palette.ink)
             }
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Palette.secondary)
+        .font(.system(size: 14))
+        .foregroundStyle(Palette.ink3)
         .accessibilityElement(children: .combine)
     }
 }
@@ -175,9 +175,9 @@ struct FailureLine: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Label(text, systemImage: "exclamationmark.triangle").font(.system(size: 12)).foregroundStyle(Palette.warning)
-            if failure.needsSettings { QuietButton("Open Settings") { model.libraryChat = nil; model.section = .settings } }
-            QuietButton("Try again", action: retry)
+            Label(text, systemImage: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Palette.ink)
+            if failure.needsSettings { Pill("Open Settings", small: true) { model.go(.settings) } }
+            Pill("Try again", small: true, action: retry)
         }
     }
 
@@ -195,15 +195,13 @@ struct FailureLine: View {
 
 // MARK: The composer
 
-/// The floating field at the bottom of a page: chips over it, Items that match the typed words above it (↓ then ↩ opens
-/// one; ↩ asks), ⌘K focuses it. Glass, because it floats (CLAUDE.md).
+/// The floating field at the foot of a page: Items that match the typed words above it (↓ then ↩ opens one; ↩ asks), ⌘K
+/// focuses it. Solid like the page, with the one shadow there is (CONTRACT §6).
 struct Composer: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let hint: String
     let conversation: Conversation?
     var findsItems = false
-    var chips: [Chip] = []
     /// Sends; false when it could not go yet (an answer is still coming), so the text stays.
     var onAsk: (String) -> Bool
     @LocalState private var text = ""
@@ -211,63 +209,38 @@ struct Composer: View {
     @FocusState private var focused: Bool
     @LocalState private var keys = ComposerKeys()
 
-    struct Chip: Identifiable {
-        let title: String
-        var primary = false
-        let action: () -> Void
-        var id: String { title }
-    }
-
     var body: some View {
         let hits = findsItems ? matches : []
+        let streaming = conversation?.streaming == true
         VStack(alignment: .leading, spacing: 10) {
             if !hits.isEmpty {
                 VStack(spacing: 2) {
                     ForEach(Array(hits.enumerated()), id: \.element.id) { n, i in
                         Button { openHit(i) } label: {
-                            HStack(spacing: 11) {
-                                IntentTile(intent: model.intent(i.intent), size: 24)
-                                Text(i.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.label).lineLimit(1)
-                                Spacer()
+                            HStack(spacing: 12) {
+                                ItemMark(item: i, size: 16)
+                                Text(i.title).font(.system(size: 15)).foregroundStyle(Palette.ink).lineLimit(1)
+                                Spacer(minLength: 8)
+                                let said = i.state == .no ? i.ruledOutOn.map { "Ruled out in \($0.title)" } ?? "Ruled out" : i.answer
+                                if !said.isEmpty { Text(said).font(.system(size: 14)).foregroundStyle(Palette.ink3).fixedSize() }
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(hit == n ? Palette.hairline : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(hit == n ? Palette.ink.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(6)
-                .background(Palette.list, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
-            }
-            if !chips.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(chips) { c in
-                        Button(action: c.action) {
-                            Text(c.title)
-                                .font(.system(size: 12, weight: c.primary ? .semibold : .medium))
-                                .foregroundStyle(c.primary ? Color.white : Palette.body)
-                                .padding(.horizontal, 13)
-                                .frame(height: 30)
-                                .background(c.primary ? AnyShapeStyle(Palette.accentFill) : AnyShapeStyle(.clear), in: Capsule())
-                                .background(c.primary ? Color.clear : Palette.list, in: Capsule())
-                                .overlay(Capsule().strokeBorder(c.primary ? Color.clear : Palette.hairline, lineWidth: 1))
-                                .shadow(color: .black.opacity(c.primary ? 0 : 0.12), radius: 6, y: 2)
-                                .lineLimit(1)
-                                .fixedSize()
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(PressScale())
-                    }
-                }
+                .background(Palette.float, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 16, y: 12)
             }
             HStack(spacing: 10) {
-                TextField("", text: $text, prompt: Text(hint).foregroundStyle(Palette.secondary), axis: .vertical)
+                TextField("", text: $text, prompt: Text(hint).foregroundStyle(Palette.ink3), axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 14))
+                    .font(.system(size: 15))
+                    .foregroundStyle(Palette.ink)
                     .lineLimit(1...5)
                     .focused($focused)
                     .onSubmit(submit)
@@ -275,25 +248,26 @@ struct Composer: View {
                     .onKeyPress(.upArrow) { step(-1, hits) }
                     .onChange(of: text) { hit = nil }
                     .accessibilityLabel(hint)
-                Text("⌘K").font(.system(size: 12)).foregroundStyle(Palette.secondary).accessibilityHidden(true)
-                Button(action: conversation?.streaming == true ? { conversation?.stop() } : submit) {
-                    Image(systemName: conversation?.streaming == true ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(typed || conversation?.streaming == true ? Color.white : Palette.secondary)
-                        .frame(width: 30, height: 30)
-                        .background(typed || conversation?.streaming == true ? Palette.accentFill : Palette.label.opacity(0.07), in: Circle())
+                Button(action: streaming ? { conversation?.stop() } : submit) {
+                    Image(systemName: streaming ? "stop.fill" : "arrow.up")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(typed || streaming ? Palette.onCommit : Palette.ink)
+                        .frame(width: 32, height: 32)
+                        .background(typed || streaming ? Palette.commit : Palette.onFloat, in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(conversation?.streaming == true ? "Stop" : "Send")
+                .accessibilityLabel(streaming ? "Stop" : "Send")
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 7)
-            .frame(minHeight: 44)
-            .siftGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), reduceTransparency: reduceTransparency, frosted: true, wash: 0.75)
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .background(Palette.float, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 16, y: 12)
         }
         .onChange(of: model.composerFocus) { focused = true; model.composerFocusPending = false }
-        // ⌘K from a page without a composer switches to Today first; this field did not exist when it was pressed.
+        // ⌘K from a page without a composer switches to one that has it first; this field did not exist when it was pressed.
         .onAppear {
             if model.composerFocusPending {
                 model.composerFocusPending = false
@@ -332,7 +306,7 @@ struct Composer: View {
     private var matches: [Item] {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { return [] }
-        return Array(model.library.search(q, in: model.items.filter { $0.status != .dropped }).prefix(5))
+        return Array(model.library.search(q, in: model.items.filter { $0.state != .gone }).prefix(5))
     }
 
     private func step(_ d: Int, _ hits: [Item]) -> KeyPress.Result {
@@ -357,26 +331,27 @@ struct Composer: View {
     }
 }
 
-/// The composer docked at the bottom of a page, over a fade of the content colour.
+/// The composer docked at the foot of a page, over a fade of the page's colour.
 struct ComposerDock<C: View>: View {
+    var width: CGFloat = 560
     @ViewBuilder var content: C
     var body: some View {
         content
-            .frame(maxWidth: 600)
-            .padding(.horizontal, 44)
-            .padding(.bottom, 22)
+            .frame(maxWidth: width)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
             // The fade covers the whole dock, chips included, and reaches above it, so no text reads through.
             .background {
-                LinearGradient(stops: [.init(color: Palette.content.opacity(0), location: 0), .init(color: Palette.content, location: 0.35)],
+                LinearGradient(stops: [.init(color: Palette.ground.opacity(0), location: 0), .init(color: Palette.ground, location: 0.35)],
                                startPoint: .top, endPoint: .bottom)
-                    .padding(.top, -48)
+                    .padding(.top, -20)
                     .allowsHitTesting(false)
             }
     }
 }
 
-/// The library composer of a page (Today, an Intent's page, Done): asking opens the day's conversation over the page.
+/// The library composer of a page (This month, Untried, Works, Ruled out): asking opens the day's conversation over it.
 struct LibraryComposer: View {
     @Environment(AppModel.self) private var model
     let hint: String
@@ -384,15 +359,17 @@ struct LibraryComposer: View {
 
     var body: some View {
         let today = ChatHub.shared.conversation(for: .today)
-        // Today's conversation opens again without asking anything. (Its last question as the chip read as a suggestion.)
-        let chips = today.isEmpty ? [] : [Composer.Chip(title: "Back to chat") { model.libraryChat = .today }]
         ComposerDock {
-            Composer(hint: hint, conversation: nil, findsItems: true, chips: chips) { text in
+            VStack(alignment: .leading, spacing: 10) {
+            // The day's conversation opens again without asking anything.
+            if !today.isEmpty { Pill("Back to chat", .float, small: true) { model.libraryChat = .today } }
+            Composer(hint: hint, conversation: nil, findsItems: true) { text in
                 let c = ChatHub.shared.conversation(for: .today)
                 guard !c.streaming else { model.libraryChat = .today; return false }
                 c.origin = origin
                 model.libraryChat = .today
                 return c.send(text)
+            }
             }
         }
     }
@@ -406,23 +383,25 @@ struct LibraryChatPage: View {
     var body: some View {
         let c = ChatHub.shared.conversation(for: key)
         VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                DiscButton("chevron.left", "Back to \(c.origin)") { model.libraryChat = nil }.keyboardShortcut(.cancelAction)
+                PageTitle(text: c.origin)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 24)
+            .padding(.top, 28)
+            .padding(.bottom, 14)
             ChatScroll(conversation: c) {
-                VStack(alignment: .leading, spacing: 18) {
-                    Button { model.libraryChat = nil } label: {
-                        Label(c.origin, systemImage: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.accent)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-                    ConversationView(conversation: c)
-                }
-                .frame(maxWidth: 600, alignment: .leading)
-                .padding(.horizontal, 48)
-                .padding(.top, 56)
+                ConversationView(conversation: c)
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.top, 18)
                 .padding(.bottom, 130)
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Palette.content)
+        .background(Palette.ground)
         .overlay(alignment: .bottom) {
             ComposerDock {
                 Composer(hint: "Ask, or find something you saved", conversation: c, findsItems: true) { c.send($0) }

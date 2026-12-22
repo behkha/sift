@@ -62,6 +62,11 @@ public enum Frontmatter {
         putDate("done", item.doneAt)
         putDate("started", item.started)
         put("outcome", item.outcome)
+        putList("tries", item.tries)
+        put("now", item.now)
+        putList("changed", item.changed)
+        if item.never { lines.append("never: true") }
+        for (k, v) in item.extra.sorted(by: { $0.key < $1.key }) { lines.append("\(k): \(v)") }
         lines.append("---")
         lines.append("")
         lines.append(item.body)
@@ -108,9 +113,21 @@ public enum Frontmatter {
         item.doneAt = date("done")
         item.started = date("started")
         item.outcome = str("outcome")
+        item.tries = list("tries")
+        item.now = str("now") ?? ""
+        item.changed = list("changed")
+        item.never = str("never")?.lowercased() == "true"
+        item.extra = map.filter { k, v in !known.contains(k) && !v.isEmpty && k.wholeMatch(of: #/[A-Za-z_][\w-]*/#) != nil }
         item.body = body
         return item
     }
+
+    /// Every key this version reads. Any other line stays in the file as it is, so a later version's fields survive.
+    static let known: Set<String> = [
+        "title", "kind", "intent", "status", "source", "url", "author", "tags", "why", "summary", "next", "do", "minutes",
+        "command", "scope_guard", "confidence", "alt", "unsure", "story", "related", "project", "created", "sorted",
+        "touched", "done", "started", "outcome", "tries", "now", "changed", "never",
+    ]
 
     /// An Intent id as written by hand or by an older Sift: lowercased, `ref` meaning reference.
     public static func intentID(_ raw: String) -> String {

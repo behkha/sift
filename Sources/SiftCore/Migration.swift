@@ -21,7 +21,7 @@ extension Library {
             item.confidence = 1
             if item.status == .triage, item.unsure?.hasPrefix("Sift thinks") ?? true {
                 // It waited only because the Sorter was unsure of the Intent; it has one now.
-                item.status = .sorted
+                item.status = .untried
                 item.unsure = nil
             }
             save(item, message: "Move \(item.id) → \(home)")

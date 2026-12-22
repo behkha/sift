@@ -22,24 +22,6 @@ struct IntentGlyph: View {
     static func known(_ name: String) -> Bool { NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil }
 }
 
-/// The coloured tile (SideList.dc.html): a rounded square in the Intent's colour, its glyph in the contrasting ink.
-struct IntentTile: View {
-    let intent: Intent?
-    var size: CGFloat = 20
-
-    var body: some View {
-        let c = intent?.color ?? .gray
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(Palette.tint(c))
-            .frame(width: size, height: size)
-            .overlay {
-                IntentGlyph(icon: intent?.icon ?? "questionmark", size: size * 0.6, weight: .semibold)
-                    .foregroundStyle(Palette.ink(on: c))
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 /// An Intent being made or changed in the maker.
 struct IntentDraft: Identifiable {
     var intent: Intent
@@ -71,10 +53,10 @@ extension AppModel {
         }
         library.save(i)
         if let n = intents.firstIndex(where: { $0.id == i.id }) { intents[n] = i } else { intents.append(i) }
-        if isNew { section = .intent(i.id) }
+        if isNew { go(.untried); chip = i.id }
     }
 
-    /// Drag in the sidebar, Move Up and Move Down.
+    /// Move Left and Move Right on a chip.
     func moveIntents(from: IndexSet, to: Int) {
         var list = intents
         list.move(fromOffsets: from, toOffset: to)
@@ -85,43 +67,14 @@ extension AppModel {
     /// Deletes an Intent; its open Items wait in Triage. One Undo brings the file and every Item back as they were.
     func delete(_ intent: Intent) {
         guard intents.count > 1, let removed = library.delete(intent: intent) else { return }
-        let shown = section == .intent(intent.id)
+        let shown = chip == intent.id
         intents.removeAll { $0.id == intent.id }
-        if shown { section = .today }
+        if shown { chip = nil }
         reload()
-        offerUndo("Deleted “\(intent.name)”") {
+        offerUndo("Deleted “\(intent.name.isolated)”") {
             self.library.restore(removed)
             self.reload()
-            if shown { self.section = .intent(intent.id) }
-        }
-    }
-}
-
-extension AppModel {
-    /// Start (CONTRACT §6): marks the Item started, opens it, and sends its Intent's Start text (not shown as a bubble).
-    /// Continue, for one already started, only opens it.
-    /// A started Item with no conversation yet (started from Claude Code, or cleared) gets the Start text too.
-    func startItem(_ item: Item) {
-        reveal(item.id)
-        if item.started == nil { start(item) }
-        let chat = ChatHub.shared.conversation(for: .item(item.id))
-        if chat.isEmpty, let text = intent(item.intent)?.start, !text.isEmpty { chat.send(text, start: true) }
-    }
-
-    /// Done, the same everywhere (Today, the Item page): done at once, here, without Claude; then "What came of it?"
-    /// takes the caret in place.
-    func finishAsking(_ item: Item) {
-        askingOutcome = item.id
-        finish(item)
-    }
-
-    /// "Drop it": the user's own click, with Undo.
-    func dropWithUndo(_ item: Item) {
-        let was = library.load(item.id) ?? item
-        drop(item)
-        offerUndo("Dropped “\(item.title)”", chain: false) {
-            self.library.put(back: was)
-            self.reload()
+            if shown { self.chip = intent.id }
         }
     }
 }

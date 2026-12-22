@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Seeds a throwaway Sift library with the approved mockups' sample content, for visual checks.
-Usage: python3 scripts/seed-testlib.py <dir> [light|dark] [--intents 5|7|11] [--many] [--old]
+Usage: python3 scripts/seed-testlib.py <dir> [light|dark] [--intents 5|7|11] [--many] [--old] [--noes 0|1|10|60] [--answered]
   --intents N  how many Intents (7 starters; 5 drops Know and Reference; 11 adds four of the user's own)
   --many       200 more Items in Try (long lists)
+  --noes N     how many noes: 10 by default (the mockups'), 0 for the first day, 60 for a long wall
+  --answered   the month's retest already got its verdict
   --old        a library from before Intents were files (no intents/, old settings), to check the migration
-Then: open -n --env SIFT_LIBRARY=<dir> "dist/Sift Dev.app"   (scripts/package.sh debug --dev)
+Then: open -g -n --env SIFT_LIBRARY=<dir> --env SIFT_QUIET=1 "dist/Sift Dev.app"   (scripts/package.sh debug --dev)
 Never point it at ~/Sift."""
 import datetime, json, os, sys
 T = os.path.abspath(sys.argv[1])
@@ -13,21 +15,27 @@ args = sys.argv[2:]
 mode = next((a for a in args if a in ("light", "dark")), "light")
 count = int(args[args.index("--intents") + 1]) if "--intents" in args else 7
 old = "--old" in args
+noes = 0 if old else int(args[args.index("--noes") + 1]) if "--noes" in args else 10
 for d in ("items", "briefs", "stories", "recipes", "chats") + (() if old else ("intents",)):
     os.makedirs(f"{T}/{d}", exist_ok=True)
 now = datetime.datetime.now(datetime.UTC)
 iso = lambda h: (now - datetime.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+# A date so many months back, as people remember it: "2024-02", or "2023" with year=True.
+def back(months, year=False):
+    y, m = divmod(now.year * 12 + now.month - 1 - months, 12)
+    return str(y) if year else f"{y}-{m + 1:02d}"
 RAW = ("kind", "intent", "status", "source", "alt")
 def item(id, **f):
     if old:
         f.pop("do", None); f.pop("minutes", None); f.pop("started", None); f.pop("outcome", None)
+    body = f.pop("_body", "")
     out = ["---"]
     for k, v in f.items():
-        if isinstance(v, list): out.append(f"{k}: {json.dumps(v)}")
+        if v is True: out.append(f"{k}: true")
+        elif isinstance(v, list): out.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
         elif isinstance(v, (int, float)): out.append(f"{k}: {v}")
         elif k in RAW: out.append(f"{k}: {v}")
         else: out.append(f"{k}: {json.dumps(v, ensure_ascii=False)}")
-    body = f.pop("_body", "") if "_body" in f else ""
     open(f"{T}/items/{id}.md", "w").write("\n".join(out + ["---", ""]) + "\n" + body)
 
 # Intents: the starters as the app writes them, plus the user's own.
@@ -87,6 +95,36 @@ item("d3", title="Shape the file attachment idea", kind="idea", intent="ideas", 
 item("d4", title="Read the Liquid Glass guide", kind="article", intent="read", status="done", source="web", url="https://developer.apple.com/a", outcome="Glass only on chrome; content stays solid.", created=iso(400), sorted=iso(400), done=iso(24 * 9))
 item("d5", title="Set up a menu bar app without Xcode", kind="skill", intent="try", status="done", source="github", url="https://github.com/b/skills", outcome="Works with SwiftPM and a package script.", created=iso(900), sorted=iso(900), done=iso(24 * 35))
 item("d6", title="Old news that expired", kind="post", intent="know", status="done", source="x", url="https://x.com/a/status/old", created=iso(24 * 40), sorted=iso(24 * 40), done=iso(24 * 5))
+# Ten noes (docs/design/retest/options.html): from life and from the library, 1 to 3 tries, one Never.
+def tried(*t): return [f"{d} no{' ' + w if w else ''}" for d, w in t]
+def no(id, title, why, tries, minutes, step, months, kind="thing", **f):
+    item(id, title=title, kind=kind, status="dropped", source=f.pop("source", "you"), outcome=why, tries=tries, minutes=minutes,
+         created=iso(24 * 20), sorted=iso(24 * 20), done=iso(24 * 20 if kind == "thing" else 24 * 30 * months), **{"do": step}, **f)
+if noes >= 1:
+    item("whisperfa", title="Whisper large-v3-turbo, Persian", kind="repo", intent="reference", status="sorted", source="web", url="https://example.com/whisper-persian", why="A speech model trained on Persian.", summary="A Whisper model fine-tuned on Persian. Word error rate 6.9 %, about one word in fifteen.", created=iso(24 * 3), sorted=iso(24 * 3))
+    speech = dict(title="Local Persian speech-to-text", kind="thing", source="you", minutes=30, created=iso(24 * 20), sorted=iso(24 * 20), **{"do": "Transcribe one five-minute voice memo"})
+    if "--answered" in args:
+        item("no-speech", status="done", outcome="Two names wrong in a five-minute clip.", started=iso(3), done=iso(1), _body="Persian speech-to-text on my Mac, one word in four wrong",
+             tries=tried((back(44), "Lost half the names."), (back(34), "One word in four came out wrong.")) + [now.strftime("%Y-%m-%d") + " works Two names wrong in a five-minute clip."], **speech)
+        os.makedirs(f"{T}/.sift", exist_ok=True)
+        json.dump({"month": now.strftime("%Y-%m"), "pick": "no-speech", "picked": iso(5), "passed": [], "looked": [], "later": False}, open(f"{T}/.sift/month.json", "w"))
+    else:
+        item("no-speech", status="dropped", outcome="One word in four came out wrong.", done=iso(24 * 20), _body="Persian speech-to-text on my Mac, one word in four wrong",
+             now="About one in fifteen, say the makers of a Persian Whisper.", changed=["whisperfa"],
+             tries=tried((back(44), "Lost half the names."), (back(34), "One word in four came out wrong.")), **speech)
+if noes >= 10:
+    no("no-3d", "3D modelling", "Gave up in Blender's menus.", tried((back(63), ""), (back(57), ""), (back(49), "Gave up in Blender's menus.")), 45, "Model one phone stand", 49, changed=["sculta", "thinkui"], now="Agents write short commands and get meshes back, says Sculta.")
+    no("no-freelancer", "Hiring a freelancer", "Explaining took longer than doing it.", tried((back(45), "Explaining took longer than doing it.")), 60, "Give one small job to one person", 45)
+    no("no-cold", "Selling by cold message", "12 messages to shops, no answers.", tried((back(39), "12 messages to shops, no answers.")), 60, "Send three messages with a drawing", 39, changed=["treg"], now="Company and hiring data per call, no plan, says treg.")
+    no("no-videos", "Short videos every day", "Nobody watched past the first second.", tried((back(30), "Nobody watched past the first second.")), 120, "Cut one video from an old one", 30, changed=["repos20"], now="Components and motion ready for agents, says a post.")
+    no("no-running", "Running before work", "Too tired by ten.", tried((back(38), ""), (back(23), "Too tired by ten.")), 45, "Run twenty minutes on a Saturday", 23)
+    no("no-tts", "Local text-to-speech", "Sounded like a robot.", tried((back(21), "Sounded like a robot.")), 45, "Read one page aloud with it", 21, changed=["voicestudio"], now="Voice cloning fully on your Mac, says VoiceStudio.")
+    no("no-motion", "Motion graphics in code", "Every render took an evening.", tried((back(13), "Every render took an evening.")), 60, "Render one five-second title", 13, changed=["repos20"], now="Motion parts ready to use, says a post.")
+    no("no-memory", "Memory for coding agents", "It remembered the wrong things.", tried((back(12), ""), (back(4), "It remembered the wrong things.")), 45, "Turn it on for one project", 4, kind="repo", source="github", url="https://example.com/agent-memory", intent="try", changed=["habits"], now="A handoff note does the same, says an agent engineer.")
+    no("no-trading", "Day trading", "Lost two months of pay in a week.", tried((back(67), "Lost two months of pay in a week.")), 60, "Never", 67, never=True)
+for n in range(max(0, noes - 10)):
+    t = ["یادگیری ویولن پیش از خواب", "A very long thing I once ruled out because it took more evenings than anything else that whole year", "Meal kits", "Standing desk", "Newsletter"][n % 5]
+    no(f"no-more-{n:02d}", f"{t} {n + 1}", ["", "Took too long.", "حوصله‌ام نرسید."][n % 3], ["? no"] if n % 7 == 0 else ["2022 skip Too dear."] if n % 7 == 1 else tried((back(2 + n % 60), "Took too long.")), [10, 30, 60][n % 3], "Try it once", 2 + n % 60)
 if "--many" in args:
     for n in range(200):
         item(f"many-{n:03d}", title=f"Tool number {n + 1} to try someday", kind="repo", intent="try", status="sorted", source="github", url=f"https://github.com/many/tool-{n}", why="One of many, to check long lists.", **{"do": f"Install tool {n + 1}"}, minutes=[5, 10, 15, 30][n % 4], created=iso(500 + n), sorted=iso(500 + n))
@@ -135,10 +173,27 @@ os.chmod(stub, 0o755)
 open(f"{T}/claude-stub-answer.py", "w").write(r'''import json, re, sys
 args, prompt = sys.argv[1], open(sys.argv[2]).read()
 ids = re.findall(r'<item id="([^"]+)">', prompt)
+# An Item whose text says "answers <no's id>" changes that no; "invents" makes up a number, which Sift must refuse.
+m = re.search(r"answers (no-[a-z0-9-]+)", prompt)
+change = [{"id": m.group(1), "now": "Now 99 % right, says the stub." if "invents" in prompt else "It works on a plain Mac now, says the maker."}] if m else []
 if '"scope_guard"' in args:  # sorting
     out = {"items": [{"id": i, "title": "", "kind": "link", "intent": ("watch" if "youtube" in prompt or "video" in prompt else "try"),
         "confidence": 0.9, "alt": "read", "why": "Sorted by the stub.", "summary": "A stub summary.", "next": "Open it.",
-        "do": "Open it and look for ten minutes", "minutes": 10, "command": "", "scope_guard": "", "tags": ["stub"], "related": [], "story": ""} for i in ids]}
+        "do": "Open it and look for ten minutes", "minutes": 10, "command": "", "scope_guard": "", "tags": ["stub"], "related": [], "story": "", "changes": change} for i in ids]}
+elif '"changed_by"' in args:  # reading noes written as one line
+    out = {"noes": []}
+    for i, line in re.findall(r'<no id="([^"]+)">\n([^\n]*)', prompt):
+        head, _, rest = line.partition(",")
+        years = re.findall(r"(?:19|20)\d\d(?:-\d\d)?", line)
+        n = 3 if "three times" in line else 2 if "twice" in line else 0 if "never tried" in line else 1
+        whens = (["?"] * n + years)[-n:] if n else []
+        out["noes"].append({"id": i, "title": " ".join(head.split()[:6]).rstrip("."), "reason": rest.strip().capitalize(),
+            "tries": [{"when": w, "words": ""} for w in whens], "when": years[-1] if years else "?", "do": "Try it once more", "minutes": 15,
+            "changed_by": ["sculta"] if "blender" in line.lower() else [], "now": "Agents write short commands and get meshes, says Sculta." if "blender" in line.lower() else ""})
+elif '"quote"' in args:  # the month's look on the web
+    out = {"now": "It costs half of what it did, says the maker.", "url": "https://example.com/", "quote": "now at half the price"}
+elif '"now"' in args:  # the same link saved again
+    out = {"now": "The page now says it works on a plain Mac."}
 elif '"lines"' in args:  # Today's lines
     # Each pick's own why, as a line: reads naturally in screenshots.
     blocks = dict(re.findall(r'<item id="([^"]+)">(.*?)</item>', prompt, re.S))
@@ -156,7 +211,7 @@ print(json.dumps({"is_error": False, "structured_output": out}))
 ''')
 open(f"{T}/claude-stub-chat.py", "w").write(r"""import json, re, subprocess, sys, time
 # Answers Sift's chat like `claude -p --input-format stream-json` does (events as seen with claude 2.1.330), with no
-# tokens. Words in the message pick the answer: "done" calls the real sift-mcp mark_done (so Undo can be checked),
+# tokens. Words in the message pick the answer: "works", "still no" and "never" call the real sift-mcp record_verdict (so Undo can be checked),
 # "find" calls find_items, "persian" answers in Persian, "slow" streams slowly (for Stop), "die" exits mid-answer,
 # "signed out" fails as a signed-out account does. "die" exits once; Try again then gets an answer. Anything else: a short markdown answer.
 args = sys.argv[1:]
@@ -197,12 +252,15 @@ for line in sys.stdin:
     flag = __file__.rsplit("/", 1)[0] + "/died-once"
     if "die" in last and not __import__("os").path.exists(flag):
         open(flag, "w").write("1"); say("Starting to answer, and then"); sys.exit(1)
-    if "done" in last and item:
-        tool("mark_done", {"id": item, "outcome": "It worked; the stub marked it done."}); say("Marked it done.")
+    verdict = "never" if "never" in last else "no" if "still no" in last else "works" if "works" in last or "done" in last else ""
+    if verdict and item and "i ruled this out" not in last:
+        tool("record_verdict", {"id": item, "verdict": verdict, "words": "Two names wrong in a five-minute clip."}); say("Noted.")
     elif "find" in last:
         tool("find_items", {"query": "voice"}); say("One fits: [VoiceStudio](sift://open?item=voicestudio). It dictates on your Mac.")
     elif "persian" in last or "فارسی" in last:
         say("بله. این مدل صدا را به متن تبدیل می‌کند و روی مک شما کار می‌کند.\n\nاول یک یادداشت کوتاه ضبط کنید.")
+    elif "i ruled this out" in last:
+        say("The same test as last time, one five-minute voice memo:\n\n1. Install whisper.cpp with Homebrew. I’ll show the command first.\n2. Download the Persian model, 1.6 GB.\n3. Run your memo through it and count the wrong words.\n\nUnder one in ten, and this no was out of date.")
     elif "slow" in last:
         say("This answer comes in slowly, so Stop can end it. " * 12, pause=0.25)
     else:

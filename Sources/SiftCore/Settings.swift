@@ -33,7 +33,7 @@ public struct SiftSettings: Codable, Sendable, Equatable {
         "brief": Job(model: "opus", effort: "medium"),
         // ⌘↩ in the capture panel: fast, because the user is waiting.
         "write": Job(model: "haiku", effort: "low"),
-        // Built-in chat and Today's lines: the user is reading along.
+        // Built-in chat and the first tries' lines: the user is reading along.
         "chat": Job(model: "sonnet", effort: "low"),
     ]
     public var appearance: Appearance = .system

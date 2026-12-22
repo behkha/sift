@@ -82,18 +82,18 @@ struct ProjectRows: View {
     private func row(_ symbol: String, _ name: String, _ place: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: symbol).font(.system(size: 13)).frame(width: 18).foregroundStyle(on ? .white : Palette.secondary)
+                Image(systemName: symbol).font(.system(size: 14)).frame(width: 18).foregroundStyle(on ? Palette.onCommit : Palette.ink3)
                 Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 Spacer(minLength: 12)
                 // Long paths shorten from the start, inside the popover, never past its edge.
-                Text(place).font(.system(size: 12)).opacity(on ? 0.85 : 0.65).lineLimit(1).truncationMode(.head)
+                Text(place).font(.system(size: 13)).opacity(on ? 0.85 : 0.65).lineLimit(1).truncationMode(.head)
                     .frame(maxWidth: 170, alignment: .trailing)
             }
-            .font(.system(size: 13))
-            .foregroundStyle(on ? .white : Palette.label)
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(on ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .font(.system(size: 15))
+            .foregroundStyle(on ? Palette.onCommit : Palette.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(on ? Palette.commit : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -126,7 +126,7 @@ struct ProjectPopover: View {
         }
         .padding(12)
         .frame(width: 380)
-        .presentationBackground(Palette.content)
+        .presentationBackground(Palette.ground)
         .onChange(of: query) { index = 0 }
         .onAppear { ProjectChoices.shared.load(); focused = true }
     }

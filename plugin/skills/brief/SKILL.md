@@ -6,8 +6,8 @@ description: Write a Sift Brief from the ~/Sift library - one of the user's own 
 # Sift Brief
 
 Library: `~/Sift` (or `$SIFT_LIBRARY`). Items are `items/*.md` with YAML frontmatter (`kind`, `intent`,
-`status`, `title`, `why`, `summary`, `next`, `command`, `story`, `tags`, `project`, `created`). Open Items have
-`status: sorted` or `triage`. Briefs go to `briefs/`.
+`status`, `title`, `why`, `summary`, `next`, `command`, `story`, `tags`, `project`, `created`). Open (untried) Items have
+`status: sorted` or `triage`; `done` works, `dropped` is ruled out. Briefs go to `briefs/`.
 
 ## Which Brief
 
@@ -26,9 +26,9 @@ Merge Items about the same event into one section. 3 to 7 sections.
 ```
 
 - `from`: Intent ids (files in `intents/`; the starters are read, try, build, ideas, problems, know, reference). Use Items whose `intent` is any of them.
-- `days`: only Items created in the last N days. No line means any time. Skip dropped Items; with no `days`, skip done ones too.
+- `days`: only Items created in the last N days. No line means any time. Skip Items with `status: dropped`; with no `days`, skip `done` ones too.
 - `every`: `sunday` to `saturday`, `day`, or `never` (only when asked). The app writes it on that day.
-- `order`: place in the sidebar; the first Recipe fills Today.
+- `order`: place in the sidebar; the first is on top.
 - The text below is what the user wants written. Follow it.
 
 Match the argument to a Recipe's name or id; with no argument, list the names and ask once. To add, change or remove a

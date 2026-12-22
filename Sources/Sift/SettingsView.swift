@@ -80,15 +80,12 @@ struct SettingsView: View {
     private enum Field: Hashable { case name, about, account }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Settings")
-                    .font(.system(size: 34, weight: .bold))
-                    .tracking(-0.6)
-                    .foregroundStyle(Palette.label)
-                heading("Claude account")
+        PageScroll(foot: 40) {
+            Group {
+                PageTitle(text: "Settings").frame(height: 40)
+                SectionTitle("Claude account")
                 group { if accounts.installed { accountRows } else { install } }
-                heading("Model and effort")
+                SectionTitle("Model and effort")
                 group {
                     jobRow("Sorting", "sort")
                     divider
@@ -98,7 +95,7 @@ struct SettingsView: View {
                     divider
                     jobRow("Chat", "chat")
                 }
-                heading("About you")
+                SectionTitle("About you")
                 group {
                     HStack {
                         Text("Name").fontWeight(.medium)
@@ -118,15 +115,10 @@ struct SettingsView: View {
                         .row()
                 }
             }
-            .font(.system(size: 13))
-            .foregroundStyle(Palette.label)
-            .frame(maxWidth: 600, alignment: .leading)
-            .padding(.horizontal, 64)
-            .padding(.top, 56)
-            .padding(.bottom, 40)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.system(size: 15))
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: 680, alignment: .leading)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .onAppear {
             name = model.settings.name
             about = model.settings.about
@@ -169,16 +161,15 @@ struct SettingsView: View {
                     .focused($focus, equals: .account)
                     .onSubmit(add)
                 HStack(spacing: 8) {
-                    Button("Cancel") { naming = false; newName = "" }
-                    Button("Add", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Pill("Add", .commit, small: true, action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Pill("Cancel", .plain, small: true) { naming = false; newName = "" }
                 }
-                .buttonStyle(.glass)
             }
             .row()
         } else {
             Button("Add account…") { naming = true; focus = .account }
                 .buttonStyle(.plain)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.ink)
                 .fontWeight(.medium)
                 .row()
         }
@@ -206,16 +197,16 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Image(systemName: on ? "largecircle.fill.circle" : "circle")
                         .font(.system(size: 15))
-                        .foregroundStyle(on ? Palette.accent : Palette.secondary)
+                        .foregroundStyle(on ? Palette.ink : Palette.ink3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).fontWeight(.medium)
-                        Text(a.path).font(.system(size: 11.5)).foregroundStyle(Palette.secondary)
+                        Text(a.path).font(.system(size: 13)).foregroundStyle(Palette.ink3)
                     }
                     Spacer()
                     if login == .signedOut {
-                        Text("Signed out").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.warning)
+                        Text("Signed out").font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
                     } else if let plan {
-                        Text(plan).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                        Text(plan).font(.system(size: 14)).foregroundStyle(Palette.ink3)
                     } else if login == nil {
                         ProgressView().controlSize(.small)
                     }
@@ -275,26 +266,19 @@ struct SettingsView: View {
 
     // MARK: Parts
 
-    private var divider: some View { Rectangle().fill(Palette.hairline).frame(height: 0.5).padding(.leading, 14) }
-
-    private func heading(_ t: String) -> some View {
-        Text(t)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Palette.secondary)
-            .padding(.top, 26)
-            .padding(.bottom, 8)
-            .accessibilityAddTraits(.isHeader)
-    }
+    private var divider: some View { Hairline() }
 
     private func group<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 0, content: content)
-            .background(Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
+            .background(Palette.block, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
 private extension View {
     func row() -> some View {
-        padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+        padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 }
 
@@ -307,26 +291,20 @@ struct CommandBox: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(command)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(Palette.body)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Palette.ink2)
                 .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.content, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
-            Button {
+                .background(Palette.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Pill(copied ? "Copied" : "Copy", .inset, small: true) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(command, forType: .string)
                 copied = true
                 onCopy()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-            } label: {
-                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 70)
             }
-            .buttonStyle(.glass)
         }
     }
 }
@@ -334,21 +312,21 @@ struct CommandBox: View {
 /// The label of a pop-up control.
 struct PopLabel: View {
     let text: String
-    var tinted = false
-    init(_ text: String, tinted: Bool = false) { self.text = text; self.tinted = tinted }
+    /// On the ground (a Brief's sentence) instead of in a block.
+    var onGround = false
+    init(_ text: String, onGround: Bool = false) { self.text = text; self.onGround = onGround }
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Text(text).fontWeight(.medium).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).opacity(0.7)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.ink3)
         }
-        .font(.system(size: 13))
-        .foregroundStyle(tinted ? Palette.brief : Palette.label)
-        .padding(.horizontal, 9)
-        .frame(height: 26)
-        .background(tinted ? Palette.brief.opacity(0.1) : Palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay { if !tinted { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5) } }
-        .contentShape(Rectangle())
+        .font(.system(size: 14))
+        .foregroundStyle(Palette.ink)
+        .padding(.horizontal, 14)
+        .frame(height: 32)
+        .background(onGround ? Palette.block : Palette.inset, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 

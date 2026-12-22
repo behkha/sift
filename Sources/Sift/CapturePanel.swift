@@ -32,7 +32,7 @@ final class FloatingPanel: NSPanel {
 }
 
 enum CaptureKind: String, CaseIterable, Identifiable {
-    case problem = "Problem", idea = "Idea", link = "Link"
+    case problem = "Problem", idea = "Idea", link = "Link", no = "No"
     var id: String { rawValue }
 
     var prompt: String {
@@ -40,6 +40,7 @@ enum CaptureKind: String, CaseIterable, Identifiable {
         case .problem: "What annoyed you?"
         case .idea: "What’s the idea?"
         case .link: "Paste a link"
+        case .no: "What did you rule out?"
         }
     }
 
@@ -48,16 +49,12 @@ enum CaptureKind: String, CaseIterable, Identifiable {
         case .problem: "exclamationmark.circle"
         case .idea: "lightbulb"
         case .link: "link"
+        case .no: "circle.slash"
         }
     }
 
-    var color: Color {
-        switch self {
-        case .problem: Palette.problem
-        case .idea: Palette.idea
-        case .link: Palette.accent
-        }
-    }
+    /// Claude rewrites a Problem or Idea on ⌘↩. A link is read from its page, and a no from its line, after saving.
+    var isWritten: Bool { self == .problem || self == .idea }
 }
 
 enum CaptureField: Hashable { case title, why, project }
@@ -96,7 +93,7 @@ final class CaptureState {
 
     var projectMatches: [Project] { ProjectChoices.shared.matches(projectQuery) }
 
-    var canAsk: Bool { kind != .link && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canAsk: Bool { kind.isWritten && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func reset() {
         generation += 1
@@ -119,7 +116,7 @@ final class CaptureController {
 
     func show(kind: CaptureKind? = nil) {
         if let kind {
-            if kind == .link, state.phase == .written { restore() } // never send Claude's title off as a link
+            if !kind.isWritten, state.phase == .written { restore() } // never save Claude's title as a link or a no
             state.kind = kind
         }
         if state.kind == .link, state.text.isEmpty,
@@ -159,6 +156,9 @@ final class CaptureController {
         case .link: item = Capture.shared(text: text, project: state.project) { updated in
             Task { @MainActor in ToastController.shared.update(updated) }
         }
+        case .no:
+            let saved = Capture.no(text)
+            item = state.project.map { AppModel.shared.library.setProject(saved, to: $0) } ?? saved
         }
         if written != nil { state.kind = state.originalKind } // the next capture starts on their pick
         AppModel.shared.reload()
@@ -258,11 +258,11 @@ final class CaptureController {
         refocus(clearUndo: true)
     }
 
-    /// Kind changes from Tab or a click. Link from Claude's version first puts their words back.
+    /// Kind changes from Tab or a click. Link or No from Claude's version first puts their words back.
     func switchKind(to next: CaptureKind) {
         guard state.phase != .writing else { return }
-        if next == .link, state.phase == .written { restore() }
-        if next == .link, case .failed = state.phase { state.reset() }
+        if !next.isWritten, state.phase == .written { restore() }
+        if !next.isWritten, case .failed = state.phase { state.reset() }
         withAnimation(Motion.snappy(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { state.kind = next }
     }
 
@@ -372,7 +372,7 @@ struct CaptureView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 segmented
                 Spacer()
@@ -380,9 +380,9 @@ struct CaptureView: View {
             }
             if state.picking { projects } else { draft }
         }
-        .padding(14)
+        .padding(16)
         .frame(width: 600, alignment: .leading)
-        .siftGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous), reduceTransparency: reduceTransparency, frosted: true)
+        .siftGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous), reduceTransparency: reduceTransparency, frosted: true, color: Palette.inset)
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first, let p = Project(u.isFileURL ? u.path(percentEncoded: false) : u.absoluteString) else { return false }
             if case .folder(let path) = p {
@@ -406,18 +406,18 @@ struct CaptureView: View {
     private var draft: some View {
             HStack(spacing: 12) {
                 Image(systemName: writing ? "sparkles" : state.kind.symbol)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(writing ? Palette.brief : state.kind.color)
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: 20))
+                    .foregroundStyle(writing ? Palette.ink2 : Palette.ink)
+                    .frame(width: 24, height: 24)
                     .contentTransition(.symbolEffect(.replace))
                 if writing {
                     WritingText(text: state.text, reduceMotion: reduceMotion)
                 } else {
                     TextField(state.kind.prompt, text: $state.text)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 18))
+                        .font(.system(size: 20))
                         .tracking(-0.2)
-                        .foregroundStyle(Palette.label)
+                        .foregroundStyle(Palette.ink)
                         .focused($focused, equals: .title)
                         .onSubmit(onSave)
                 }
@@ -427,8 +427,8 @@ struct CaptureView: View {
             if state.phase == .written {
                 TextField("Why", text: $state.why)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.body)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Palette.ink2)
                     .focused($focused, equals: .why)
                     .onSubmit(onSave)
                     .padding(.leading, 40)
@@ -439,11 +439,11 @@ struct CaptureView: View {
                 HStack(spacing: 10) {
                     Text(message)
                     if settings {
-                        Button("Open Settings") { CaptureController.shared.close(); WindowOpener.settings() }.buttonStyle(.glass)
+                        Pill("Open Settings", small: true) { CaptureController.shared.close(); WindowOpener.settings() }
                     }
                 }
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.warning)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.ink)
                     .lineLimit(2)
                     .padding(.leading, 40)
                     .padding(.top, -10)
@@ -453,7 +453,7 @@ struct CaptureView: View {
             HStack(spacing: 16) {
                 switch state.phase {
                 case .writing:
-                    if reduceMotion { Text("Writing…").fontWeight(.semibold).foregroundStyle(Palette.label) }
+                    if reduceMotion { Text("Writing…").fontWeight(.medium).foregroundStyle(Palette.ink) }
                     Text("↩ Save as typed")
                     Text("esc Stop")
                 case .written:
@@ -466,39 +466,38 @@ struct CaptureView: View {
                     Text("esc Close")
                 case .idle:
                     Text("↩ Save")
-                    if state.kind != .link { Text("⌘↩ Ask Claude") }
-                    Text("⌘P Project")
+                    if state.kind.isWritten { Text("⌘↩ Ask Claude") }
                     Text("⇥ Switch kind")
                     Text("esc Close")
                 }
                 Spacer()
                 Text("⌥Space")
             }
-            .font(.system(size: 11))
-            .foregroundStyle(Palette.secondary)
+            .font(.system(size: 13))
+            .foregroundStyle(Palette.ink3)
             .padding(.horizontal, 6)
     }
 
     private var projectButton: some View {
         Button { state.picking ? CaptureController.shared.closeProjects() : CaptureController.shared.openProjects() } label: {
             HStack(spacing: 5) {
-                Image(systemName: state.project?.symbol ?? "folder").font(.system(size: 11))
-                    .foregroundStyle(state.project == nil ? Palette.secondary : Palette.accent)
-                Text(state.project?.name ?? "Project").lineLimit(1)
+                Image(systemName: state.project?.symbol ?? "folder").font(.system(size: 15))
+                if let p = state.project { Text(p.name).lineLimit(1) }
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Palette.body)
-            .padding(.horizontal, 10)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(Palette.ink)
+            .padding(.horizontal, 14)
             .frame(maxWidth: 260)
             .fixedSize()
-            .frame(height: 26)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .contentShape(Rectangle())
+            .frame(height: 38)
+            .background(Palette.ink.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .disabled(writing)
         .contextMenu { if state.project != nil { Button("Remove") { CaptureController.shared.pick(nil) } } }
+        .help("Project (⌘P)")
         .accessibilityLabel(state.project.map { "Project \($0.id)" } ?? "Project")
     }
 
@@ -506,8 +505,8 @@ struct CaptureView: View {
     private var projects: some View {
         TextField("Folder, repo or link", text: $state.projectQuery)
             .textFieldStyle(.plain)
-            .font(.system(size: 18))
-            .foregroundStyle(Palette.label)
+            .font(.system(size: 20))
+            .foregroundStyle(Palette.ink)
             .focused($focused, equals: .project)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -521,30 +520,29 @@ struct CaptureView: View {
             }
             Text("esc Back")
         }
-        .font(.system(size: 11))
-        .foregroundStyle(Palette.secondary)
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.ink3)
         .padding(.horizontal, 6)
     }
 
     private var writing: Bool { state.phase == .writing }
 
     private var segmented: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(CaptureKind.allCases) { k in
                 let on = state.kind == k
                 Button {
                     onKind(k)
                 } label: {
                     Text(k.rawValue)
-                        .font(.system(size: 12, weight: on ? .semibold : .medium))
-                        .foregroundStyle(on ? Palette.label : Palette.body)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(on ? Palette.ink : Palette.ink2)
                         .padding(.horizontal, 14)
-                        .frame(height: 26)
+                        .frame(height: 30)
                         .background {
                             if on {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Palette.card)
-                                    .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                                Capsule()
+                                    .fill(Palette.float)
                                     .matchedGeometryEffect(id: "seg", in: seg)
                             }
                         }
@@ -555,8 +553,8 @@ struct CaptureView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(4)
+        .background(Palette.ink.opacity(0.08), in: Capsule())
     }
 }
 
@@ -570,16 +568,16 @@ struct WritingText: View {
             let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
             let x = -0.2 + t * 1.4
             Text(text)
-                .font(.system(size: 18))
+                .font(.system(size: 20))
                 .tracking(-0.2)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .foregroundStyle(reduceMotion ? AnyShapeStyle(Palette.secondary) : AnyShapeStyle(LinearGradient(stops: [
-                    .init(color: Palette.secondary, location: 0),
-                    .init(color: Palette.secondary, location: min(max(x - 0.15, 0), 1)),
-                    .init(color: Palette.brief, location: min(max(x, 0), 1)),
-                    .init(color: Palette.secondary, location: min(max(x + 0.15, 0), 1)),
-                    .init(color: Palette.secondary, location: 1),
+                .foregroundStyle(reduceMotion ? AnyShapeStyle(Palette.ink3) : AnyShapeStyle(LinearGradient(stops: [
+                    .init(color: Palette.ink3, location: 0),
+                    .init(color: Palette.ink3, location: min(max(x - 0.15, 0), 1)),
+                    .init(color: Palette.ink2, location: min(max(x, 0), 1)),
+                    .init(color: Palette.ink3, location: min(max(x + 0.15, 0), 1)),
+                    .init(color: Palette.ink3, location: 1),
                 ], startPoint: .leading, endPoint: .trailing)))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

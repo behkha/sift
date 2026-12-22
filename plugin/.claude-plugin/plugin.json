@@ -1,6 +1,6 @@
 {
   "name": "sift",
-  "version": "1.4.0",
-  "description": "Sift inside Claude Code: save, find, sort, finish and open Items in the ~/Sift library, make Intents, see today's picks (MCP tools from Sift.app), /triage and /brief, and up to 5 saved Items that fit the current repo at session start (once a day per repo).",
+  "version": "2.0.0",
+  "description": "Sift inside Claude Code: save, find, sort and open Items in the ~/Sift library, record how a try went, write down what you ruled out, see this month's retest, make Intents (MCP tools from Sift.app), /triage and /brief, and up to 5 saved Items that fit the current repo at session start (once a day per repo).",
   "author": { "name": "Behzad" }
 }

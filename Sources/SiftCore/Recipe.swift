@@ -36,7 +36,7 @@ public struct Recipe: Identifiable, Hashable, Sendable {
     /// Only Items saved in the last `days`; nil for any time.
     public var days: Int?
     public var every: Schedule
-    /// Place in the sidebar. The first one fills Today.
+    /// Place in the sidebar.
     public var order: Int
     public var instructions: String
 
@@ -59,12 +59,12 @@ public struct Recipe: Identifiable, Hashable, Sendable {
             guard let i = item.intent, from.contains(i) else { return false }
             if let days, now.timeIntervalSince(item.created) > Double(days) * 86400 { return false }
             switch item.status {
-            case .sorted, .triage: return true
+            case .untried, .triage: return true
             // A Problem or Idea is in its Intent from the moment it is captured.
             case .new: return item.kind.isOwn
             // A look back at the week includes what was read since; an open-ended list holds only what is left.
-            case .done: return days != nil
-            case .dropped: return false
+            case .works: return days != nil
+            case .ruledOut: return false
             }
         }.sorted { $0.created > $1.created }
     }

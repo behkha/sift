@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart hook: show up to 5 saved Sift Items that clearly fit the current repo.
+"""SessionStart hook: show up to 5 untried Sift Items that clearly fit the current repo.
 
 Once per day per repo. Prints nothing when nothing matches (or on any error), so a session
 never starts noisier than it should. Library: $SIFT_LIBRARY or ~/Sift.
@@ -203,6 +203,7 @@ def main():
         if not name.endswith(".md"):
             continue
         meta = frontmatter(os.path.join(items_dir, name))
+        # Untried only: "sorted" is the file's word for it.
         if not meta or meta.get("status") not in ("sorted", "triage"):
             continue
         if same_project(meta, root, remote):

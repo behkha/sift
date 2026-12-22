@@ -1,12 +1,10 @@
 import Foundation
 
-/// Today's picks (CONTRACT §3): at most three Items to start, chosen on this Mac with no tokens and no waiting, and kept
+/// The day's first tries: at most three untried Items, chosen on this Mac with no tokens and no waiting, and kept
 /// for the day in `.sift/today.json` (not git-tracked: it is a view, not the user's data).
 public struct Today: Codable, Sendable, Equatable {
     /// `yyyy-MM-dd` of the day these picks are for.
     public var date: String = ""
-    /// Minutes the user said they have; nil for any time.
-    public var budget: Int?
     /// The day's picks in order, finished ones included (they stay until midnight).
     public var picks: [String] = []
     /// Passed on today ("Not today"): not picked again until tomorrow.
@@ -19,25 +17,15 @@ public struct Today: Codable, Sendable, Equatable {
     public init() {}
 
     public static let most = 3
-    /// "I have …": the choices, in minutes; nil is any time.
-    public static let budgets: [Int?] = [5, 15, 30, 60, nil]
-
-    public static func budgetTitle(_ m: Int?) -> String {
-        switch m {
-        case nil: "any time"
-        case 60?: "an hour"
-        case let m?: "\(m) min"
-        }
-    }
 
     static func day(_ d: Date) -> String { Library.dayFormatter.string(from: d) }
 
     // MARK: Choosing
 
-    /// Items Today may pick: sorted, in an Intent you start.
+    /// Items to pick from: untried, in an Intent you start.
     public static func candidates(_ items: [Item], intents: [Intent]) -> [Item] {
         let startable = Set(intents.filter(\.canStart).map(\.id))
-        return items.filter { $0.status == .sorted && startable.contains($0.intent ?? "") }
+        return items.filter { $0.status == .untried && startable.contains($0.intent ?? "") }
     }
 
     /// Started and not finished first, then a local score: the user's own words, a Project, saved this week, short.
@@ -58,12 +46,8 @@ public struct Today: Codable, Sendable, Equatable {
         }
     }
 
-    /// The minutes an Item counts against the budget (unknown: 15).
-    static func cost(_ i: Item) -> Int { i.minutes ?? 15 }
-
     /// Brings the day up to date: a new day starts fresh; picks that were finished today stay, open ones that left
-    /// (dropped, moved, deleted) go, and empty places fill from the ranked candidates, one per Intent while others
-    /// exist, so the open picks fit in the budget.
+    /// (dropped, moved, deleted) go, and empty places fill from the ranked candidates, one per Intent while others exist.
     public func refreshed(items: [Item], intents: [Intent], now: Date = Date()) -> Today {
         var t = self
         let today = Self.day(now)
@@ -72,21 +56,15 @@ public struct Today: Codable, Sendable, Equatable {
             t.picks = []
             t.skipped = []
             t.lines = [:]
-            t.budget = nil
         }
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let open = Self.candidates(items, intents: intents)
         let openIDs = Set(open.map(\.id))
-        // Keep: finished today, or still open, still fits.
-        var spent = 0
+        // Keep: finished today, or still open.
         t.picks = t.picks.filter { id in
             guard let i = byID[id] else { return false }
             if Self.finishedToday(i, now: now) { return true }
-            guard openIDs.contains(id), !t.skipped.contains(id) else { return false }
-            // Something already started stays, whatever the time.
-            if i.started == nil, let b = t.budget, spent + Self.cost(i) > b { return false }
-            spent += Self.cost(i)
-            return true
+            return openIDs.contains(id) && !t.skipped.contains(id)
         }
         // Started and not finished comes first while it can be started and was not passed on today: it takes the place
         // of the last unstarted open pick. Never more than three open picks: with more started than that, the newest.
@@ -122,10 +100,8 @@ public struct Today: Codable, Sendable, Equatable {
             for i in pool where room > 0 && !chosen.contains(i.id) {
                 // First pass: one per Intent. Second: any, when too few Intents have something.
                 if pass == 0, used.contains(i.intent ?? "") { continue }
-                if let b = t.budget, spent + Self.cost(i) > b { continue }
                 chosen.append(i.id)
                 used.insert(i.intent ?? "")
-                spent += Self.cost(i)
                 room -= 1
             }
         }
@@ -134,15 +110,7 @@ public struct Today: Codable, Sendable, Equatable {
     }
 
     static func finishedToday(_ i: Item, now: Date) -> Bool {
-        i.status == .done && i.doneAt.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
-    }
-
-    /// The title that counts the day: "Three for today" … "Done for today", or "Nothing to start".
-    public func title(items: [Item], now: Date = Date()) -> String {
-        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let open = picks.filter { byID[$0].map { !Self.finishedToday($0, now: now) } ?? false }.count
-        if open == 0 { return picks.isEmpty ? "Nothing to start" : "Done for today" }
-        return ["One", "Two", "Three"][min(open, 3) - 1] + " for today"
+        i.isAnswered(on: now)
     }
 
     // MARK: File

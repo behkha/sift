@@ -37,11 +37,13 @@ struct IntentMaker: View {
                 painted
                 below
             }
-            .frame(width: 820, height: 584)
-            .background(Palette.list)
+            // As tall as its words need; in a low window the icon grid gives way first.
+            .frame(width: 820)
+            .background(Palette.block)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.6), radius: 50, y: 40)
+            .shadow(color: .black.opacity(0.35), radius: 40, y: 24)
+            .padding(.vertical, 14)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(draft.isNew ? "New Intent" : "Edit \(draft.intent.name)")
             .accessibilityAddTraits(.isModal)
@@ -66,17 +68,17 @@ struct IntentMaker: View {
     // MARK: The painted top
 
     private var painted: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .center, spacing: 24) {
-                IntentGlyph(icon: intent.icon, size: 80, weight: .light)
-                    .frame(width: 96, height: 96)
+                IntentGlyph(icon: intent.icon, size: 66, weight: .light)
+                    .frame(width: 80, height: 80)
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : bounce)
                     .rotationEffect(.degrees(reduceMotion ? 0 : tilt))
                     .accessibilityLabel("Icon \(intent.icon)")
                 TextField("", text: $intent.name, prompt: Text("Name").foregroundStyle(ink.opacity(0.8)))
                     .textFieldStyle(.plain)
-                    .font(.system(size: 60, weight: .bold))
-                    .tracking(-1.8)
+                    .font(.system(size: 52, weight: .medium))
+                    .tracking(-1.5)
                     .focused($focus, equals: .name)
                     .onSubmit(save)
                     .accessibilityLabel("Name")
@@ -94,14 +96,14 @@ struct IntentMaker: View {
                     Spacer()
                 }
             }
-            .frame(height: 96)
+            .frame(height: 80)
             sentence
         }
         .foregroundStyle(ink)
         .tint(ink)
         .padding(.horizontal, 38)
-        .padding(.top, 36)
-        .padding(.bottom, 34)
+        .padding(.top, 30)
+        .padding(.bottom, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.tint(intent.color))
     }
@@ -183,7 +185,7 @@ struct IntentMaker: View {
     // MARK: Below: swatches, icons, the symbol field, buttons
 
     private var below: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             HStack(spacing: 0) {
                 ForEach(IntentColor.allCases, id: \.self) { c in
                     swatch(c)
@@ -193,40 +195,35 @@ struct IntentMaker: View {
             icons
             HStack(spacing: 8) {
                 HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 13))
-                    TextField("", text: $symbolQuery, prompt: Text("Any symbol or emoji").foregroundStyle(Palette.body))
+                    Image(systemName: "magnifyingglass").font(.system(size: 14))
+                    TextField("", text: $symbolQuery, prompt: Text("Any symbol or emoji").foregroundStyle(Palette.ink2))
                         .textFieldStyle(.plain)
                         .focused($focus, equals: .symbol)
                         .onChange(of: symbolQuery) { useTyped() }
                         .onSubmit { useTyped(exactOnly: false) }
                         .accessibilityLabel("Any symbol or emoji")
                 }
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.secondary)
-                .padding(.horizontal, 14)
-                .frame(width: 190, height: 36)
-                .background(Palette.label.opacity(0.07), in: Capsule())
+                .font(.system(size: 15))
+                .foregroundStyle(Palette.ink3)
+                .padding(.horizontal, 16)
+                .frame(width: 210, height: 44)
+                .background(Palette.ink.opacity(0.07), in: Capsule())
                 Spacer()
                 if !draft.isNew {
-                    Button("Delete") { model.makingIntent = nil; model.delete(draft.intent) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Palette.problem)
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 10)
+                    Pill("Delete", .plain) { model.makingIntent = nil; model.delete(draft.intent) }
                         .disabled(model.intents.count < 2)
                 }
-                QuietButton("Cancel", big: true) { cancel() }
+                Pill("Cancel", .plain) { cancel() }
                     .keyboardShortcut(.cancelAction)
-                FilledButton(title: draft.isNew ? "Create" : "Save", big: true, action: save)
+                Pill(draft.isNew ? "Create" : "Save", .commit, action: save)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(intent.name.trimmingCharacters(in: .whitespaces).isEmpty)
                     .opacity(intent.name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
             }
         }
         .padding(.horizontal, 38)
-        .padding(.top, 24)
-        .padding(.bottom, 22)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(.top, 20)
+        .padding(.bottom, 20)
     }
 
     private func swatch(_ c: IntentColor) -> some View {
@@ -254,7 +251,7 @@ struct IntentMaker: View {
                     Button { pick(n) } label: {
                         Image(systemName: n)
                             .font(.system(size: 21))
-                            .foregroundStyle(on ? ink : Palette.body)
+                            .foregroundStyle(on ? ink : Palette.ink2)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
                             .background(on ? Palette.tint(intent.color) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -270,7 +267,7 @@ struct IntentMaker: View {
         }
         .scrollIndicators(.automatic)
         // Two rows show, the rest scroll; the field below filters them.
-        .frame(height: 89)
+        .frame(minHeight: 42, idealHeight: 89, maxHeight: 89)
     }
 
     // MARK: Actions

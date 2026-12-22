@@ -3,6 +3,8 @@ import Foundation
 /// What an Item is.
 public enum Kind: String, CaseIterable, Codable, Sendable {
     case post, article, repo, video, prompt, skill, docs, problem, idea, link
+    /// Something from life the user ruled out and wrote down (ADR 0008). It has no Intent and no URL.
+    case thing
 
     public var title: String {
         switch self {
@@ -11,7 +13,8 @@ public enum Kind: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    public var isOwn: Bool { self == .problem || self == .idea }
+    /// The user's own words.
+    public var isOwn: Bool { self == .problem || self == .idea || self == .thing }
 }
 
 /// Where an Item came from.
@@ -28,18 +31,18 @@ public enum Source: String, Codable, Sendable {
     }
 }
 
-/// Lifecycle of an Item file.
+/// What an Item's file says (`Item.state` is what it means to the user). The words in the file are the ones it always had.
 public enum Status: String, Codable, Sendable {
     /// Captured, not sorted yet.
     case new
-    /// Sorted with confidence; lives in its Intent.
-    case sorted
+    /// Sorted, not finished.
+    case untried = "sorted"
     /// Waiting for the user in Triage (unsure, or "keep or drop" at 60 days).
     case triage
-    /// Done per its Intent (know Items reach it by Expiry).
-    case done
-    /// Dropped in Triage. The file stays; git keeps history.
-    case dropped
+    /// Tried and worth it; news that expired also ends here.
+    case works = "done"
+    /// A no. The file stays, with its date and reason.
+    case ruledOut = "dropped"
 }
 
 public struct Item: Identifiable, Hashable, Sendable {
@@ -59,7 +62,7 @@ public struct Item: Identifiable, Hashable, Sendable {
     public var summary: String = ""
     /// The next step.
     public var next: String = ""
-    /// The next step as a title, verb first, at most 8 words (`do:` in the file): what Today and an Intent's page show.
+    /// The next step as a title, verb first, at most 8 words (`do:` in the file): what This month and Untried show.
     public var step: String = ""
     /// About how long the step takes: 5, 10, 15, 30, 45, 60 or 120.
     public var minutes: Int?
@@ -84,8 +87,18 @@ public struct Item: Identifiable, Hashable, Sendable {
     public var doneAt: Date?
     /// The first Start.
     public var started: Date?
-    /// One line on what came of it, set with Done.
+    /// The words of the latest verdict: what came of it, or for a no its reason ("Then").
     public var outcome: String?
+    /// Every try, oldest first, as written: "2024-02 no One word in four came out wrong." (`Try`).
+    public var tries: [String] = []
+    /// One sentence on what is true today, for a no.
+    public var now: String = ""
+    /// What `now` rests on: Item ids and URLs. Not empty: the no is ready.
+    public var changed: [String] = []
+    /// A no that is never offered again: trying it risks something serious.
+    public var never: Bool = false
+    /// Frontmatter this version does not know, kept as written.
+    public var extra: [String: String] = [:]
     /// Fetched source text (markdown body).
     public var body: String = ""
 
@@ -97,15 +110,15 @@ public struct Item: Identifiable, Hashable, Sendable {
         self.created = created
     }
 
-    public var isOpen: Bool { status == .sorted || status == .triage || status == .new }
+    public var isOpen: Bool { status == .untried || status == .triage || status == .new }
 
     /// The main-window list that shows this Item: Triage, or its Intent (`intents` are the ids that have a file).
-    /// An Item whose Intent has no file waits in Triage. nil for Done, dropped and not-yet-sorted links.
+    /// An Item whose Intent has no file waits in Triage. nil for Works, Ruled out and not-yet-sorted links.
     public func home(in intents: Set<String>) -> String? {
         switch status {
-        case .done, .dropped: return nil
+        case .works, .ruledOut: return nil
         case .triage: return "triage"
-        case .sorted: return intent.map { intents.contains($0) ? $0 : "triage" } ?? "triage"
+        case .untried: return intent.map { intents.contains($0) ? $0 : "triage" } ?? "triage"
         // Captured as a Problem or Idea, or given an Intent before sorting: its list shows it at once.
         case .new: return intent.flatMap { intents.contains($0) ? $0 : nil }
         }
@@ -113,7 +126,7 @@ public struct Item: Identifiable, Hashable, Sendable {
 
     /// Waits for the user in Triage: unsure, keep-or-drop, or its Intent has no file.
     public func needsTriage(_ intents: Set<String>) -> Bool {
-        status == .triage || (status == .sorted && !intents.contains(intent ?? ""))
+        status == .triage || (status == .untried && !intents.contains(intent ?? ""))
     }
 
     /// Host for display, e.g. "github.com/mattpocock/skills".

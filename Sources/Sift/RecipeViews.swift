@@ -10,7 +10,7 @@ struct RecipeSentence: View {
     var body: some View {
         HStack(spacing: 7) {
             Text("From")
-            Button { choosing = true } label: { PopLabel(recipe.fromPhrase(model.intents), tinted: true) }
+            Button { choosing = true } label: { PopLabel(recipe.fromPhrase(model.intents), onGround: true) }
                 .buttonStyle(.plain)
                 .popover(isPresented: $choosing, arrowEdge: .bottom) { feeds }
                 .accessibilityLabel("From \(recipe.fromPhrase(model.intents))")
@@ -19,20 +19,20 @@ struct RecipeSentence: View {
                 ForEach([1, 7, 14, 30, 90, nil] as [Int?], id: \.self) { d in
                     Toggle(Recipe.daysPhrase(d), isOn: Binding(get: { recipe.days == d }, set: { _ in recipe.days = d }))
                 }
-            } label: { PopLabel(Recipe.daysPhrase(recipe.days), tinted: true) }
+            } label: { PopLabel(Recipe.daysPhrase(recipe.days), onGround: true) }
             .accessibilityLabel("Saved in the \(Recipe.daysPhrase(recipe.days))")
             Text("written")
             Menu {
                 ForEach(Schedule.allCases, id: \.self) { s in
                     Toggle(s.phrase, isOn: Binding(get: { recipe.every == s }, set: { _ in recipe.every = s }))
                 }
-            } label: { PopLabel(recipe.every.phrase, tinted: true) }
+            } label: { PopLabel(recipe.every.phrase, onGround: true) }
             .accessibilityLabel("Written \(recipe.every.phrase)")
         }
         .popMenus()
         .fixedSize()
-        .font(.system(size: 13))
-        .foregroundStyle(Palette.body)
+        .font(.system(size: 14))
+        .foregroundStyle(Palette.ink2)
     }
 
     private var feeds: some View {
@@ -47,10 +47,11 @@ struct RecipeSentence: View {
             }
         }
         .toggleStyle(.checkbox)
-        .foregroundStyle(Palette.label)
-        .padding(16)
-        .background(Palette.content)
-        .presentationBackground(Palette.content)
+        .font(.system(size: 14))
+        .foregroundStyle(Palette.ink)
+        .padding(20)
+        .background(Palette.ground)
+        .presentationBackground(Palette.ground)
     }
 }
 
@@ -81,44 +82,43 @@ struct RecipeEditor: View {
             VStack(alignment: .leading, spacing: 16) {
                 TextField("Name", text: $recipe.name)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 24, weight: .medium)).tracking(-0.36)
                     .focused($nameFocused)
                 RecipeSentence(recipe: $recipe)
                 TextEditor(text: $recipe.instructions)
-                    .font(.system(size: 13))
-                    .lineSpacing(3)
+                    .font(.system(size: 15))
+                    .lineSpacing(4)
                     .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(height: 170)
-                    .background(Palette.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 14)
+                    .frame(height: 200)
+                    .background(Palette.block, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(alignment: .topLeading) {
                         if recipe.instructions.isEmpty {
                             Text("What should Claude write?")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Palette.secondary)
-                                .padding(.leading, 13)
-                                .padding(.top, 8)
+                                .font(.system(size: 15))
+                                .foregroundStyle(Palette.ink3)
+                                .padding(.leading, 16)
+                                .padding(.top, 14)
                                 .allowsHitTesting(false)
                         }
                     }
                     .accessibilityLabel("Instructions")
                 HStack(spacing: 8) {
                     if !isNew {
-                        Button("Delete", role: .destructive) { dismiss(); model.delete(recipe) }.foregroundStyle(Palette.problem)
+                        Pill("Delete", .plain) { dismiss(); model.delete(recipe) }.padding(.leading, -14)
                     }
                     Spacer()
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button(isNew ? "Create" : "Save", action: save)
-                        .buttonStyle(.glassProminent)
+                    Pill("Cancel", .plain) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Pill(isNew ? "Create" : "Save", .commit, action: save)
                         .keyboardShortcut(.defaultAction)
                         .disabled(recipe.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                .controlSize(.large)
             }
-            .padding(22)
-            .frame(minWidth: 560)
+            .padding(24)
+            .frame(minWidth: 650)
         }
-        .background(Palette.content)
+        .background(Palette.ground)
         .onAppear { nameFocused = true }
     }
 
@@ -132,16 +132,16 @@ struct RecipeEditor: View {
                     if t.name.isEmpty { nameFocused = true }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(t.name.isEmpty ? "Blank" : t.name).font(.system(size: 13, weight: .semibold))
+                        Text(t.name.isEmpty ? "Blank" : t.name).font(.system(size: 15, weight: .medium))
                         if !t.name.isEmpty {
-                            Text(t.fromPhrase(model.intents)).font(.system(size: 12)).opacity(on ? 0.9 : 0.75).lineLimit(1)
+                            Text(t.fromPhrase(model.intents)).font(.system(size: 13)).opacity(on ? 0.9 : 0.75).lineLimit(1)
                         }
                     }
-                    .foregroundStyle(on ? Color.white : Palette.label)
+                    .foregroundStyle(on ? Palette.onCommit : Palette.ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(on ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(on ? Palette.commit : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -149,9 +149,9 @@ struct RecipeEditor: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(width: 230)
-        .background(Palette.well)
+        .padding(12)
+        .frame(width: 240)
+        .background(Palette.inset)
     }
 
     private func save() {
@@ -163,7 +163,7 @@ struct RecipeEditor: View {
             r.order = (model.recipes.map(\.order).filter { $0 < Int.max }.max() ?? -1) + 1
         }
         model.save(r)
-        if isNew { model.section = .brief(r.id) }
+        if isNew { model.go(.brief(r.id)) }
         dismiss()
     }
 }
@@ -200,16 +200,16 @@ struct SourceChips: View {
     }
 
     private func label(_ t: String, symbol: String?) -> some View {
-        HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.secondary) }
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Palette.ink3) }
             Text(t).lineLimit(1).truncationMode(.tail)
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Palette.body)
-        .padding(.horizontal, 9)
-        .frame(height: 24)
-        .background(Palette.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .contentShape(Rectangle())
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(Palette.ink2)
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(Palette.block, in: Capsule())
+        .contentShape(Capsule())
     }
 
     private func name(_ i: Item) -> String {
@@ -223,34 +223,32 @@ struct SourceChips: View {
     }
 }
 
-/// One section of a Brief in serif, on its own page and on Today.
+/// One section of a Brief, in serif.
 struct BriefSectionView: View {
     @Environment(AppModel.self) private var model
     let section: BriefSection
 
     var body: some View {
         let sources = section.items.compactMap { model.item($0) }
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(section.title)
-                .font(.serif(22, weight: .semibold))
-                .foregroundStyle(Palette.label)
+                .font(.serif(24))
+                .foregroundStyle(Palette.ink)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
             Text(markdown: section.body)
-                .font(.serif(15))
-                .foregroundStyle(Palette.body)
-                .lineSpacing(5)
+                .font(.serif(17))
+                .foregroundStyle(Palette.ink2)
+                .lineSpacing(6)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if !sources.isEmpty {
                 SourceChips(items: sources)
             } else if !section.meta.isEmpty {
-                Text(section.meta).font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                Text(section.meta).font(.system(size: 13)).foregroundStyle(Palette.ink3)
             }
         }
-        .frame(maxWidth: 640, alignment: .leading)
-        .padding(.bottom, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
+        .frame(maxWidth: 680, alignment: .leading)
+        .padding(.bottom, 20)
     }
 }

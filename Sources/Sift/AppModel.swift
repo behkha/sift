@@ -14,22 +14,34 @@ final class AppModel {
     let library = Library.shared
     var items: [Item] = []
     var briefs: [Brief] = []
-    /// What each Brief is made of, in sidebar order. The first one fills Today.
+    /// What each Brief is made of, in sidebar order.
     var recipes: [Recipe] = []
     /// The user's Intents in their order (`intents/*.md`).
     var intents: [Intent] = []
     /// The New or Edit Intent sheet.
     var makingIntent: IntentDraft?
-    /// Today's picks, kept for the day.
+    /// The day's first tries, kept for the day.
     var today = Today()
-    /// The library has been read once: until then Today must not choose (it would drop the day's picks).
+    /// The month's one retest (ADR 0008).
+    var month = Month()
+    /// The no whose change is being looked up on the web right now.
+    var lookingUp: String?
+    /// The first day's page is being filled in: it stays until the user is done with it, not until the first line.
+    var writingNoes = false
+    /// The library has been read once: until then nothing is chosen (it would drop the day's and the month's picks).
     var loaded = false
     /// Bumped by ⌘K: the composer on the page takes the keyboard.
     var composerFocus = 0
     /// The project brief opened from an Item, and that Item (the way back); nil shows the newest brief.
     var openedBrief: (brief: String, item: String)?
-    /// The Item just marked Done whose "What came of it?" field takes the caret.
-    var askingOutcome: String?
+    /// The Item that just got its verdict: its "What happened?" field takes the caret.
+    var askingWords: String?
+    /// What is typed there so far: leaving the page, another verdict or quitting keeps it.
+    var words = ""
+    /// The same for words being changed in place, on any other row or pane.
+    var typing: (item: Item, text: String)?
+    /// The latest verdict as it was written, for its Undo and its words.
+    var given: Given?
     /// ⌘K arrived before the page's composer appeared.
     var composerFocusPending = false
     /// The library conversation shown over the page, when one is open.
@@ -38,8 +50,13 @@ final class AppModel {
     var claudeCodeWaiting: String?
     /// The New or Edit Brief sheet.
     var editing: RecipeDraft?
-    /// The last deletion, while it can be undone from the window.
+    /// What just happened, while it can be undone.
     var undo: UndoNote?
+    /// What the user types into its "Why not?", and whether the caret is there: the note waits for them.
+    var whyNot = ""
+    var whyNotFocused = false
+    /// Bumped when words end with ↩, or "Why not?" ends with the caret in it: the page takes the keys back.
+    var keysBack = 0
     /// Bumped when a Brief starts or finishes, so views re-read `Briefer.isWriting`.
     var briefTick = 0
     /// The Sorter's state file, mirrored so the sidebar and Triage redraw when sorting stops or resumes.
@@ -49,9 +66,20 @@ final class AppModel {
     /// Bumped each time the menu bar Triage panel opens (a new pass: "1 of N").
     var panelOpens = 0
     /// What the main window shows.
-    var section: Section? = .today
-    /// The selected Item per list section.
-    var selection: [Section: String] = [:]
+    var section: Section? = .month {
+        didSet {
+            guard section != oldValue else { return }
+            finishWords()
+            // Ruled out shows the first day's page while it is empty; after "Later" it does not follow to This month.
+            if section != .out, writingNoes, month.later { writingNoes = false; refreshMonth() }
+        }
+    }
+    /// The Item whose own page lies over the section, and the list it came from (↑ ↓ go through it).
+    var opened: Opened? {
+        didSet { if opened != oldValue { finishWords() } }
+    }
+    /// The Intent chosen on Untried; nil: All.
+    var chip: String?
     var settings = SiftSettings() {
         didSet { if settings.appearance != oldValue.appearance { applyAppearance() } }
     }
@@ -63,6 +91,7 @@ final class AppModel {
         library.prepare()
         settings = library.loadSettings()
         today = Today.load(in: library)
+        month = Month.load(in: library)
         applyAppearance()
         reload()
         watch()
@@ -77,11 +106,12 @@ final class AppModel {
         Briefer.shared.writeDue()
         Sorter.shared.fillSteps()
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
-            // A new day: new picks, even when no file changed overnight.
-            Task { @MainActor in AppModel.shared.refreshToday() }
+            // A new day or month: new picks, even when no file changed overnight.
+            Task { @MainActor in AppModel.shared.refreshToday(); AppModel.shared.refreshMonth() }
             Sorter.shared.maintain()
             Briefer.shared.writeDue()
             Sorter.shared.fillSteps()
+            Sorter.shared.readNoes()
         }
     }
 
@@ -128,12 +158,15 @@ final class AppModel {
                 if loaded != m.items {
                     // Items added outside the app (Claude Code, scripts) get sorted too.
                     if loaded.contains(where: { $0.status == .new }) { Sorter.shared.schedule() }
+                    // A no written down, or saved again, outside the app is read too.
+                    Sorter.shared.readNoes()
                     m.items = loaded
                 }
                 if n != m.intents { m.intents = n }
                 m.loaded = true
                 StatusItemController.shared.update(count: m.triage.count)
                 m.refreshToday()
+                m.refreshMonth()
                 if b != m.briefs { m.briefs = b }
                 if r != m.recipes { m.recipes = r }
                 if s != m.settings { m.settings = s }
@@ -153,27 +186,68 @@ final class AppModel {
 
     func intent(_ id: String?) -> Intent? { intents.named(id) }
 
-    /// Shows one Item in the list that holds it (`sift://open?item=<id>`, see `Item.home`); Today when no list does.
-    func reveal(_ id: String) {
+    /// Shows a page of the sidebar as a click there does: the list itself, not the Item last open over it.
+    func go(_ s: Section) {
         libraryChat = nil
         openedBrief = nil
-        guard let item = library.load(id) else { section = .today; return }
-        // A finished Item opens on the Done page when it is listed there.
-        let home = item.status == .done && doneItems.contains(where: { $0.id == id }) ? "done" : item.home(in: intentIDs)
-        guard let s = home.flatMap({ section(named: $0) }) else { section = .today; return }
-        selection[s] = id
+        opened = nil
+        if s == .untried { chip = nil }
         section = s
     }
 
-    func recipe(_ id: String) -> Recipe? { recipes.first { $0.id == id } }
-
-    /// A list or Brief by its `sift://open?section=` name.
-    func section(named name: String) -> Section? {
-        if let s = Section(name: name) { return s }
+    /// The same by its `sift://open?section=` name: a page, an Intent's id (its chip on Untried) or a Brief's.
+    func go(to name: String) {
+        if let s = Section(name: name) { return go(s) }
         let id = Frontmatter.intentID(name)
-        if intents.contains(where: { $0.id == id }) || library.loadIntents().contains(where: { $0.id == id }) { return .intent(id) }
-        return name == Brief.project || library.loadRecipes().contains { $0.id == name } ? .brief(name) : nil
+        if intents.contains(where: { $0.id == id }) || library.loadIntents().contains(where: { $0.id == id }) {
+            go(.untried)
+            chip = id
+        } else if name == Brief.project || library.loadRecipes().contains(where: { $0.id == name }) {
+            go(.brief(name))
+        } else { go(.month) }
     }
+
+    /// Opens an Item's own page over the page it was clicked on; `list` is what ↑ and ↓ go through.
+    func show(_ item: Item, in list: [Item]) { opened = Opened(id: item.id, list: list.map(\.id)) }
+
+    /// Opens an Item from anywhere else (a link, chat, the menu bar), over the list that holds it.
+    func reveal(_ id: String) {
+        libraryChat = nil
+        openedBrief = nil
+        guard let item = library.load(id) else { go(.month); return }
+        let s = home(of: item)
+        section = s
+        if s == .untried { chip = nil }
+        opened = Opened(id: id, list: items(for: s).map(\.id))
+        // Just written by another process: the mirror has it in a moment.
+        if self.item(id) == nil { items.insert(item, at: 0) }
+    }
+
+    var openedItem: Item? { opened.flatMap { item($0.id) } }
+    /// An Item's page or the library chat lies over the page.
+    var isCovered: Bool { openedItem != nil || libraryChat != nil }
+
+    /// ↑ and ↓ on an Item's page: the one before or after it in its list.
+    func step(_ d: Int) {
+        guard var o = opened else { return }
+        let list = o.list.filter { item($0) != nil }
+        guard let i = list.firstIndex(of: o.id), list.indices.contains(i + d) else { return }
+        o.id = list[i + d]
+        opened = o
+    }
+
+    /// The page that lists an Item.
+    func home(of item: Item) -> Section {
+        if item.needsTriage(intentIDs) { return .triage }
+        return switch item.state {
+        case .works: .works
+        case .no, .never: .out
+        case .untried, .new, .triage: .untried
+        case .expired, .gone: .month
+        }
+    }
+
+    func recipe(_ id: String) -> Recipe? { recipes.first { $0.id == id } }
 
     func latest(_ kind: String) -> Brief? { briefs.first { $0.kind == kind } }
 
@@ -250,24 +324,26 @@ extension AppModel {
         // An Intent with no file is not a choice: keep the guess only when it is real.
         let to = intent ?? (intentIDs.contains(item.intent ?? "") ? item.intent : item.alt.flatMap { intentIDs.contains($0) ? $0 : nil })
             ?? intents.first?.id
+        keepTyped()
         mirror(library.accept(item, as: to))
     }
 
-    /// Drops an Item. The file stays with status dropped; git keeps history.
-    func drop(_ item: Item) { mirror(library.drop(item)) }
-
-    func markDone(_ item: Item, outcome: String? = nil) { mirror(library.markDone(item, outcome: outcome)) }
-
     func start(_ item: Item) { mirror(library.start(item)) }
 
-    func edit(_ item: Item, _ change: ItemEdit) { mirror(library.edit(item, change)) }
+    func edit(_ item: Item, _ change: ItemEdit) { written(library.edit(item, change)) }
+
+    /// Words changed: the mirror shows them, and the Undo of a verdict just given takes its try back with them.
+    func written(_ saved: Item) {
+        mirror(saved)
+        if given?.after.id == saved.id { given?.after.outcome = saved.outcome; given?.after.tries = saved.tries }
+    }
 
     func touch(_ item: Item) { mirror(library.touch(item)) }
 }
 
 // MARK: Briefs, projects and deleting
 
-/// "Deleted …" with Undo, at the bottom of the window for a few seconds.
+/// What just happened, with Undo, at the foot of the window for a few seconds.
 struct UndoNote: Identifiable {
     let id = UUID()
     let message: String
@@ -275,7 +351,22 @@ struct UndoNote: Identifiable {
     var count = 1
     /// A deletion, which a following deletion may join.
     var chains = true
+    /// The Item just dropped without trying: its "Why not?" may be answered here.
+    var whyNot: String?
     let undo: @MainActor () -> Void
+}
+
+/// A verdict just given: the Item as it was written, and whether the words that follow are for its latest try. Never on a
+/// no that stood adds no try: the words of the last one stay as they are.
+struct Given {
+    var after: Item
+    let keepsTry: Bool
+}
+
+/// An Item's own page and the list it was opened from.
+struct Opened: Equatable {
+    var id: String
+    var list: [String]
 }
 
 extension AppModel {
@@ -298,8 +389,8 @@ extension AppModel {
         guard let removed = library.remove(library.url(recipe: recipe.id)) else { return }
         recipes.removeAll { $0.id == recipe.id }
         let shown = section == .brief(recipe.id)
-        if shown { section = .today }
-        offerUndo("Deleted “\(recipe.name)”") {
+        if shown { go(.month) }
+        offerUndo("Deleted “\(recipe.name.isolated)”") {
             self.library.restore(removed)
             self.reload()
             if shown { self.recipes.append(recipe); self.recipes.sort { $0.order < $1.order }; self.section = .brief(recipe.id) }
@@ -308,15 +399,11 @@ extension AppModel {
 
     func setProject(_ item: Item, to project: Project?) { mirror(library.setProject(item, to: project)) }
 
-    /// Deletes the Item's file and moves the selection to its neighbour.
+    /// Deletes the Item's file; its own page closes.
     func delete(_ item: Item) {
-        for (s, id) in selection where id == item.id {
-            let list = items(for: s)
-            let i = list.firstIndex { $0.id == id } ?? 0
-            selection[s] = (list.indices.contains(i + 1) ? list[i + 1] : i > 0 ? list[i - 1] : nil)?.id
-        }
+        if opened?.id == item.id { opened = nil }
         guard let removed = remove(item) else { return }
-        offerUndo("Deleted “\(item.title)”") {
+        offerUndo("Deleted “\(item.title.isolated)”") {
             self.library.restoreItem(removed)
             self.reload()
         }
@@ -331,17 +418,51 @@ extension AppModel {
     }
 
     /// `chain`: a deletion while another deletion's Undo still shows joins it ("Deleted 2"); other actions stand alone.
-    func offerUndo(_ message: String, chain: Bool = true, _ action: @escaping @MainActor () -> Void) {
-        var note = UndoNote(message: message, chains: chain, undo: action)
+    func offerUndo(_ message: String, chain: Bool = true, whyNot: String? = nil, _ action: @escaping @MainActor () -> Void) {
+        // The words typed for the one before belong to it.
+        saveWhyNot()
+        var note = UndoNote(message: message, chains: chain, whyNot: whyNot, undo: action)
         // Deleting again while Undo still shows: one Undo brings all of them back.
         if chain, let last = undo, last.chains {
             note = UndoNote(message: "Deleted \(last.count + 1)", count: last.count + 1, chains: true) { last.undo(); action() }
         }
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        withAnimation(Motion.snappy(reduce)) { undo = note }
+        withAnimation(Motion.snappy(Self.reduceMotion)) { undo = note }
         AccessibilityNotification.Announcement(note.message).post()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
-            if self.undo?.id == note.id { withAnimation(Motion.smooth(reduce)) { self.undo = nil } }
+        expire(note.id, after: 8)
+    }
+
+    /// A note leaves by itself, but never while its "Why not?" or "What happened?" is being answered.
+    private func expire(_ id: UUID, after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            guard self.undo?.id == id else { return }
+            let writing = self.askingWords != nil || (self.undo?.whyNot != nil && self.whyNotFocused)
+            if writing { self.expire(id, after: 2) } else { self.closeNote() }
         }
     }
+
+    func undoNote() {
+        let note = undo
+        whyNot = ""
+        if whyNotFocused { keysBack += 1 }
+        whyNotFocused = false
+        withAnimation(Motion.smooth(Self.reduceMotion)) { undo = nil }
+        note?.undo()
+    }
+
+    /// Takes the note away and keeps what was typed into it.
+    func closeNote() {
+        if whyNotFocused { keysBack += 1 }
+        saveWhyNot()
+        withAnimation(Motion.smooth(Self.reduceMotion)) { undo = nil }
+    }
+
+    func saveWhyNot() {
+        let words = whyNot
+        whyNot = ""
+        whyNotFocused = false
+        guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let id = undo?.whyNot, let it = item(id) else { return }
+        setWords(it, words)
+    }
+
+    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
